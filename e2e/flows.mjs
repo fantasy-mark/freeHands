@@ -3,7 +3,7 @@
 import { mkdirSync } from "node:fs";
 import { Browser, makeApi } from "./cdp.mjs";
 
-const BASE = new URL("../index.html", import.meta.url).href + "?speed=400";
+const BASE = (process.env.FH_BASE || new URL("../index.html", import.meta.url).href) + "?speed=400";
 mkdirSync(new URL("./artifacts/", import.meta.url), { recursive: true });
 
 let browser;
@@ -135,6 +135,7 @@ flows.F7 = async () => {
   await api.waitText("check-unconfigured", "未配置检查");
   await api.click("verdict-pass");
   await api.waitText("summary-checks", "未配置检查");
+  await api.waitText("summary-body", "共 1 轮");
   await api.click("archive");
   await api.waitText("stage-badge", "空闲");
 };

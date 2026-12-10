@@ -1,7 +1,7 @@
 "use strict";
 // The four stage panels. Each renders interactively only when the requirement
 // is actually AT that stage; otherwise it is a read-only projection (story 2).
-const FH = (globalThis.FH ??= {});
+var FH = (globalThis.FH ??= {});
 
 let activeStream = null;
 let sinkBound = false;

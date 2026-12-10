@@ -1,7 +1,7 @@
 "use strict";
 // The two mock seams and the effect runner that binds them to the store.
 // A real backend replaces this whole file; views and store stay untouched.
-const FH = (globalThis.FH ??= {});
+var FH = (globalThis.FH ??= {});
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -68,6 +68,9 @@ FH.MockImplementer = function ({ speed, checkpointMs = 4000 }) {
         FH._pushLine(spec.roundId, line);
         await sleep(d(1200));
       }
+      // Hold the final line on screen before auto-follow: unscaled, so a
+      // 60ms-poll e2e reliably observes it ahead of the stage switch.
+      await sleep(400);
       return stopped ? null : SUMMARY;
     })();
 

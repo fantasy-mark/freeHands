@@ -1,6 +1,6 @@
 "use strict";
 // DOM helpers, shell (sidebar dots, top bar, overlays) and their event wiring.
-const FH = (globalThis.FH ??= {});
+var FH = (globalThis.FH ??= {});
 
 FH.h = (tag, attrs = {}, children = []) => {
   const el = document.createElement(tag);
@@ -10,7 +10,7 @@ FH.h = (tag, attrs = {}, children = []) => {
     else if (k.startsWith("on")) el.addEventListener(k.slice(2).toLowerCase(), v);
     else el.setAttribute(k, String(v));
   }
-  for (const c of [].concat(children)) {
+  for (const c of [children].flat(Infinity)) {
     if (c === null || c === undefined || c === false) continue;
     el.append(c instanceof Node ? c : document.createTextNode(String(c)));
   }
@@ -191,6 +191,8 @@ FH.renderHistoryDetail = (domain, id, store) => {
   return FH.h("div", { class: "history-detail", "data-testid": "history-detail" }, [
     FH.h("div", { class: "overlay-head" }, [
       FH.h("span", {}, `#${req.seq} ${req.title}（只读）`),
+      FH.h("span", { class: `badge ${req.outcome === "completed" ? "badge-done" : "badge-aborted"}` },
+        req.outcome === "completed" ? "已完成" : "已中止"),
       FH.h("button", { class: "btn", "data-testid": "history-detail-close", onclick: () => store.dispatch({ type: "ui/setListTab", tab: "history" }) }, "返回"),
     ]),
     rounds,

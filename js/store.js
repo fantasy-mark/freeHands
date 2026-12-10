@@ -1,6 +1,6 @@
 "use strict";
 // State machine and store. No DOM here, so the same file drives the Node smoke.
-const FH = (globalThis.FH ??= {});
+var FH = (globalThis.FH ??= {});
 
 FH._lastRound = (req) => req.rounds[req.rounds.length - 1];
 FH._roundMatches = (req, roundId) => FH._lastRound(req).id === roundId;
