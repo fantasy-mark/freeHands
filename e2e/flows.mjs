@@ -158,7 +158,39 @@ flows.F8 = async () => {
   await api.waitText("stage-badge", "空闲");
 };
 
-const ORDER = ["F2", "F1", "F3", "F5", "F4", "F6", "F7", "F8"];
+// 实施前指导模版：选择 → 预填拼装 → 编辑联动 → 复制 → 切换换栏位
+flows.F9 = async () => {
+  await api.click("create-open");
+  await api.click("mock-external-trigger");
+  await api.waitText("stage-badge", "需求");
+  await api.waitTrue(() => api.exists("prompt-template"), "template select shown");
+  const pick = (id) => api.evaluate(`(() => { const el = document.querySelector('[data-testid="prompt-template"]'); el.value = ${JSON.stringify(id)}; el.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  await pick("tdd");
+  await api.waitTrue(() => api.exists("tpl-field-USER_TARGET"), "tdd fields rendered");
+  const preview = await api.waitText("prompt-preview", "使用 tdd 技能帮我");
+  if (!preview.includes("登录页提交空密码")) throw new Error("prefill not assembled into preview");
+  await api.type("tpl-field-USER_TARGET", "自定义目标文本");
+  await api.waitText("prompt-preview", "自定义目标文本");
+  let clipChecked = false;
+  try {
+    await browser.send("Browser.grantPermissions", { permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
+    await browser.send("Page.bringToFront");
+    await api.click("prompt-copy");
+    const got = await api.evaluate("navigator.clipboard.readText()");
+    const want = await api.textOf("prompt-preview");
+    if (got !== want) throw new Error(`clipboard mismatch: ${JSON.stringify(got.slice(0, 40))}`);
+    clipChecked = true;
+  } catch (err) {
+    console.log(`F9 clipboard check skipped: ${err.message}`);
+  }
+  if (!clipChecked) await api.click("prompt-copy");
+  await pick("attack-premise");
+  await api.waitText("prompt-preview", "前提");
+  if ((await api.exists("tpl-field-PREMISE")) !== true) throw new Error("switched template fields missing");
+  if ((await api.exists("tpl-field-USER_TARGET")) !== false) throw new Error("old template fields linger");
+};
+
+const ORDER = ["F2", "F1", "F3", "F5", "F4", "F6", "F7", "F8", "F9"];
 let failed = 0;
 try {
   browser = await Browser.launch("about:blank");

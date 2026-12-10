@@ -79,6 +79,13 @@ body {
 .field { display: flex; gap: 10px; margin: 6px 0; align-items: baseline; }
 .field-label { min-width: 64px; color: var(--muted); font-size: 13px; }
 
+.tpl-area { display: flex; flex-direction: column; gap: 8px; margin: 14px 0; padding-top: 14px; border-top: 1px solid var(--line); }
+.tpl-area > label:first-child { font-weight: 600; }
+.tpl-field { display: flex; gap: 10px; align-items: baseline; }
+.tpl-field textarea, .tpl-field input { flex: 1; font-family: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; }
+.tpl-preview { white-space: pre-wrap; margin: 0; padding: 10px 12px; background: #fff; border: 1px solid var(--line); border-radius: 6px; font-size: 12.5px; line-height: 1.7; max-height: 240px; overflow: auto; }
+.tpl-area .btn { align-self: flex-start; }
+
 .btn {
   padding: 6px 14px;
   border: 1px solid var(--line);

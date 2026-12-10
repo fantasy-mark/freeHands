@@ -5,6 +5,9 @@ var FH = (globalThis.FH ??= {});
 
 let activeStream = null;
 let sinkBound = false;
+// 模版选择是视图辅助而非流程状态，留在模块级（同 activeStream 先例），
+// 按需求 id 记忆；换需求即失效，避免上一条的填写串进下一条。
+let tplState = { reqId: null, id: "", values: {} };
 
 FH.PANELS = {};
 
@@ -37,6 +40,51 @@ const bindStreamSink = (store) => {
   });
 };
 
+const renderTplArea = (req, store) => {
+  if (tplState.reqId !== req.id) tplState = { reqId: req.id, id: "", values: {} };
+  const tpl = FH.TEMPLATES.find((t) => t.id === tplState.id) || null;
+  if (tpl) tplState.values = { ...Object.fromEntries(tpl.fields.map((f) => [f.key, f.prefill])), ...tplState.values };
+  const rerender = () => FH.renderShell(FH.qs("#app"), store);
+  const preview = FH.h("pre", { class: "tpl-preview", "data-testid": "prompt-preview" },
+    tpl ? FH.assemblePrompt(tpl, tplState.values) : "");
+  const track = (key) => (e) => { tplState.values[key] = e.target.value; if (tpl) preview.textContent = FH.assemblePrompt(tpl, tplState.values); };
+  const select = FH.h("select", { "data-testid": "prompt-template",
+    onchange: (e) => { tplState.id = e.target.value; tplState.values = {}; rerender(); } },
+    [FH.h("option", { value: "" }, "选择指导模版…"),
+      ...FH.TEMPLATES.map((t) => FH.h("option", { value: t.id }, t.name))]);
+  select.value = tplState.id;
+  const fields = tpl ? tpl.fields.map((f) => FH.h("label", { class: "tpl-field" }, [
+    FH.h("span", { class: "field-label" }, f.label),
+    f.multiline
+      ? FH.h("textarea", { "data-testid": `tpl-field-${f.key}`, rows: 3, oninput: track(f.key) }, tplState.values[f.key] ?? f.prefill)
+      : FH.h("input", { "data-testid": `tpl-field-${f.key}`, value: tplState.values[f.key] ?? f.prefill, oninput: track(f.key) }),
+  ])) : [];
+  const copy = FH.h("button", { class: "btn", "data-testid": "prompt-copy",
+    onclick: async () => {
+      const text = FH.assemblePrompt(tpl, tplState.values);
+      let ok = false;
+      try { await navigator.clipboard.writeText(text); ok = true; }
+      catch {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.append(ta);
+        ta.select();
+        try { ok = document.execCommand("copy"); } catch { /* 不可复制时静默 */ }
+        ta.remove();
+      }
+      if (ok) {
+        copy.textContent = "已复制";
+        setTimeout(() => { copy.textContent = "复制提示词"; }, 1500);
+      }
+    } }, "复制提示词");
+  return FH.h("div", { class: "tpl-area" }, [
+    FH.h("label", {}, "实施前指导模版"), select,
+    tpl ? FH.h("div", { class: "form" }, fields) : null,
+    tpl ? preview : null,
+    tpl ? copy : null,
+  ]);
+};
+
 FH.PANELS.requirements = (req, state, store) => {
   const project = FH.projectName(state, req.projectId);
   if (req.stage !== "requirements") {
@@ -62,6 +110,7 @@ FH.PANELS.requirements = (req, state, store) => {
       field("来源", req.sourceNote, "req-source"),
       field("项目", project, "req-project"),
     ]),
+    renderTplArea(req, store),
     FH.h("div", { class: "row-actions" }, [
       FH.h("button", {
         class: "btn primary", "data-testid": "req-release",
