@@ -1,0 +1,182 @@
+// E2E flow checks F1-F8 against the real browser over CDP. Each flow starts
+// from a fresh page load, so state is deterministic and seq numbering restarts.
+import { mkdirSync } from "node:fs";
+import { Browser, makeApi } from "./cdp.mjs";
+
+const BASE = new URL("../index.html", import.meta.url).href + "?speed=400";
+mkdirSync(new URL("./artifacts/", import.meta.url), { recursive: true });
+
+let browser;
+let api;
+
+async function freshPage() {
+  await browser.send("Page.enable");
+  await browser.send("Page.navigate", { url: BASE });
+  await api.waitTrue(() => api.exists("create-open"), "app mounted");
+  browser.consoleErrors.length = 0;
+}
+
+async function createManual(api, { title, projectId }) {
+  await api.click("create-open");
+  await api.type("create-title", title);
+  await api.type("create-body", `${title}的正文`);
+  await api.type("create-criteria", `${title}的验收标准`);
+  if (projectId) await api.type("create-project", projectId);
+  await api.click("create-submit");
+}
+
+const flows = {};
+
+// 主流程：手动创建 → 自动放行 → 输出流 → 干预 → 检查 → 通过 → 总结 → 归档 → 队列推进
+flows.F2 = async () => {
+  await createManual(api, { title: "登录页空密码校验" });
+  await api.waitText("stage-badge", "实施");
+  await api.waitTrue(() => api.visible("panel-implementation"), "implementation panel shown");
+  await api.waitText("round-branch", "onebyone/2/1");
+  await api.waitText("stream", "开始实施");
+  await api.type("intervene-input", "先补测试");
+  await api.click("intervene-send");
+  await api.waitText("stream", "先补测试");
+  await api.waitText("stream", "自检完成");
+  await api.waitTrue(() => api.visible("panel-acceptance"), "auto-followed to acceptance");
+  await api.waitText("check-results", "通过");
+  await createManual(api, { title: "排队需求B" });
+  await api.click("verdict-pass");
+  await api.waitText("summary-body", "共 1 轮");
+  await api.waitText("summary-rounds", "1");
+  await api.click("archive");
+  await api.waitText("stage-badge", "实施");
+  await api.waitText("round-branch", "onebyone/3/1");
+};
+
+// 圆点只切换查看，不改当前阶段（stories 1-4）
+flows.F1 = async () => {
+  await createManual(api, { title: "圆点点检需求" });
+  await api.waitText("stage-badge", "实施");
+  await api.click("dot-acceptance");
+  await api.waitTrue(() => api.visible("panel-acceptance"), "acceptance panel while viewing");
+  await api.click("dot-requirements");
+  await api.waitTrue(() => api.visible("panel-requirements"), "requirements panel while viewing");
+  await api.waitText("stage-badge", "实施");
+  await api.click("dot-implementation");
+  await api.waitText("dot-implementation-marker", "进行中");
+  await api.click("abort");
+  await api.waitText("stage-badge", "空闲");
+};
+
+// 触发需求停在需求阶段 → 编辑 → 放行 → 打回循环 → 归档 → 历史双轮完整
+flows.F3 = async () => {
+  await api.click("create-open");
+  await api.click("mock-external-trigger");
+  await api.waitText("stage-badge", "需求");
+  await api.waitTrue(() => api.visible("req-release"), "release gate shown");
+  await api.type("req-title", "外部需求（已补全）");
+  await api.click("req-release");
+  await api.waitText("stage-badge", "实施");
+  await api.waitText("round-branch", "onebyone/2/1");
+  await api.waitText("check-results", "通过");
+  await api.click("verdict-reject");
+  await api.type("reject-reason-input", "缺少边界用例");
+  await api.click("verdict-reject");
+  await api.waitText("stage-badge", "实施");
+  await api.waitText("round-branch", "onebyone/2/2");
+  await api.waitText("stream", "[续接] 上轮被打回：缺少边界用例");
+  await api.waitText("check-results", "通过");
+  await api.click("verdict-pass");
+  await api.waitText("summary-body", "共 2 轮");
+  await api.click("archive");
+  await api.click("list-open");
+  await api.click("tab-history");
+  await api.click("history-item-2");
+  await api.waitText("history-detail", "第 2 轮");
+  await api.waitText("history-detail", "缺少边界用例");
+};
+
+// 打回必填原因（Readme 点检项）
+flows.F5 = async () => {
+  await api.click("create-open");
+  await api.click("mock-external-trigger");
+  await api.waitText("stage-badge", "需求");
+  await api.click("req-release");
+  await api.waitText("check-results", "通过");
+  await api.click("verdict-reject");
+  await api.waitText("reject-reason-error", "打回必须写原因");
+  await api.waitText("stage-badge", "验收");
+};
+
+// 实施中中止 → 归档已中止 → 队列不回填 → 历史可查
+flows.F4 = async () => {
+  await createManual(api, { title: "中止点检需求" });
+  await api.waitText("stream", "开始实施");
+  await api.click("abort");
+  await api.waitText("stage-badge", "空闲");
+  await api.click("list-open");
+  await api.click("tab-history");
+  await api.click("history-item-2");
+  await api.waitText("history-detail", "人工中止");
+  await api.waitText("history-detail", "已中止");
+};
+
+// 种子历史：双轮只读记录完整可见（story 11）
+flows.F6 = async () => {
+  await api.click("list-open");
+  await api.click("tab-history");
+  await api.click("history-item-1");
+  await api.waitText("history-detail", "第 1 轮");
+  await api.waitText("history-detail", "onebyone/1/1");
+  await api.waitText("history-detail", "没有覆盖密码全为空格的情况");
+  await api.waitText("history-detail", "42 tests passed");
+  await api.waitText("history-detail", "总结");
+};
+
+// 未配置检查的项目显示"未配置检查"且仍可裁决（story 30）
+flows.F7 = async () => {
+  await createManual(api, { title: "无检查项目需求", projectId: "proj-none" });
+  await api.waitText("check-unconfigured", "未配置检查");
+  await api.click("verdict-pass");
+  await api.waitText("summary-checks", "未配置检查");
+  await api.click("archive");
+  await api.waitText("stage-badge", "空闲");
+};
+
+// 排队中需求可编辑、可删除（story 10）
+flows.F8 = async () => {
+  await createManual(api, { title: "占用流程的需求" });
+  await api.waitText("stage-badge", "实施");
+  await createManual(api, { title: "排队需求B" });
+  await api.click("list-open");
+  await api.waitText("queue-item-3", "排队需求B");
+  await api.click("queue-edit-3");
+  await api.type("queue-edit-title", "排队需求B（改）");
+  await api.click("queue-save-3");
+  await api.waitText("queue-item-3", "排队需求B（改）");
+  await api.click("queue-delete-3");
+  await api.waitText("list-panel", "队列中暂无需求");
+  await api.click("list-close");
+  await api.click("abort");
+  await api.waitText("stage-badge", "空闲");
+};
+
+const ORDER = ["F2", "F1", "F3", "F5", "F4", "F6", "F7", "F8"];
+let failed = 0;
+try {
+  browser = await Browser.launch("about:blank");
+  api = makeApi(browser);
+  for (const name of ORDER) {
+    try {
+      await freshPage();
+      await flows[name]();
+      const errors = browser.consoleErrors;
+      if (errors.length > 0) throw new Error(`console errors: ${errors.join(" | ")}`);
+      console.log(`PASS ${name}`);
+    } catch (err) {
+      failed += 1;
+      console.log(`FAIL ${name}: ${err.message}`);
+      try { await browser.screenshot(new URL(`./artifacts/${name}.png`, import.meta.url).pathname.slice(1)); } catch { /* best effort */ }
+    }
+  }
+} finally {
+  if (browser) browser.close();
+}
+console.log(failed === 0 ? "e2e: all flows passed" : `e2e: ${failed} flow(s) failed`);
+process.exit(failed === 0 ? 0 : 1);

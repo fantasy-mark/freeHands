@@ -1,0 +1,188 @@
+"use strict";
+// The four stage panels. Each renders interactively only when the requirement
+// is actually AT that stage; otherwise it is a read-only projection (story 2).
+const FH = (globalThis.FH ??= {});
+
+let activeStream = null;
+let sinkBound = false;
+
+FH.PANELS = {};
+
+FH.renderPanel = (state, store) => {
+  const req = state.domain.current;
+  activeStream = null;
+  if (!req || req.stage === null) {
+    return FH.h("p", { class: "empty big" }, "当前没有进行中的需求");
+  }
+  const fn = FH.PANELS[state.ui.selectedStage] || FH.PANELS.requirements;
+  return fn(req, state, store);
+};
+
+const logLine = (e) =>
+  FH.h("div", { class: `log-${e.role}` }, `${FH.fmtTime(e.at)} [${e.role === "user" ? "人工" : e.role}] ${e.text}`);
+
+const field = (label, value, testid) =>
+  FH.h("div", { class: "field" }, [
+    FH.h("span", { class: "field-label" }, label),
+    testid ? FH.h("span", { "data-testid": testid }, value) : FH.h("span", {}, value),
+  ]);
+
+const bindStreamSink = (store) => {
+  if (sinkBound) return;
+  sinkBound = true;
+  store.addStreamSink((roundId, entries) => {
+    if (!activeStream || activeStream.dataset.roundId !== roundId) return;
+    for (const e of entries) activeStream.append(logLine(e));
+    activeStream.scrollTop = activeStream.scrollHeight;
+  });
+};
+
+FH.PANELS.requirements = (req, state, store) => {
+  const project = FH.projectName(state, req.projectId);
+  if (req.stage !== "requirements") {
+    return FH.h("div", { class: "panel", "data-testid": "panel-requirements" }, [
+      FH.h("h2", {}, `#${req.seq} ${req.title}`),
+      field("标题", req.title, "req-title"),
+      field("正文", req.body, "req-body"),
+      field("验收标准", req.criteria, "req-criteria"),
+      field("来源", req.sourceNote, "req-source"),
+      field("项目", project, "req-project"),
+    ]);
+  }
+  const title = FH.h("input", { "data-testid": "req-title", value: req.title });
+  const body = FH.h("textarea", { "data-testid": "req-body" }, req.body);
+  const criteria = FH.h("textarea", { "data-testid": "req-criteria" }, req.criteria);
+  const patch = () => ({ title: title.value, body: body.value, criteria: criteria.value });
+  return FH.h("div", { class: "panel", "data-testid": "panel-requirements" }, [
+    FH.h("h2", {}, `#${req.seq} ${req.title}（待放行）`),
+    FH.h("div", { class: "form" }, [
+      FH.h("label", {}, "标题"), title,
+      FH.h("label", {}, "正文"), body,
+      FH.h("label", {}, "验收标准"), criteria,
+      field("来源", req.sourceNote, "req-source"),
+      field("项目", project, "req-project"),
+    ]),
+    FH.h("div", { class: "row-actions" }, [
+      FH.h("button", {
+        class: "btn primary", "data-testid": "req-release",
+        onclick: () => {
+          store.dispatch({ type: "flow/editReq", id: req.id, patch: patch() });
+          store.dispatch({ type: "flow/release" });
+        },
+      }, "放行"),
+    ]),
+  ]);
+};
+
+FH.PANELS.implementation = (req, state, store) => {
+  const round = req.rounds[req.rounds.length - 1];
+  const running = req.stage === "implementation" && round.status === "running";
+  bindStreamSink(store);
+  const pre = FH.h("pre", { class: "stream", "data-testid": "stream", "data-round-id": round.id },
+    round.log.map(logLine));
+  activeStream = pre;
+  const input = FH.h("input", { "data-testid": "intervene-input", placeholder: "向 agent 发送干预消息", disabled: running ? null : "" });
+  return FH.h("div", { class: "panel", "data-testid": "panel-implementation" }, [
+    FH.h("h2", {}, `#${req.seq} ${req.title}`),
+    field("轮次分支", round.branch, "round-branch"),
+    pre,
+    FH.h("div", { class: "row-actions" }, [
+      input,
+      FH.h("button", {
+        class: "btn", "data-testid": "intervene-send", disabled: running ? null : "",
+        onclick: () => {
+          const text = input.value.trim();
+          if (!text) return;
+          store.dispatch({ type: "flow/intervene", text });
+        },
+      }, "发送干预"),
+      FH.h("button", {
+        class: "btn danger", "data-testid": "abort", disabled: running ? null : "",
+        onclick: () => store.dispatch({ type: "flow/abort" }),
+      }, "中止需求"),
+    ]),
+    round.changes ? FH.renderChanges(round.changes) : null,
+  ]);
+};
+
+const checkRow = (r) =>
+  FH.h("div", { class: "check-row" }, [
+    FH.h("span", { class: "mono" }, r.command),
+    FH.h("span", { class: `badge ${r.exitCode === 0 ? "badge-done" : "badge-fail"}` }, r.exitCode === 0 ? "通过" : "失败"),
+    FH.h("span", { class: "muted" }, r.tail),
+  ]);
+
+FH.PANELS.acceptance = (req, state, store) => {
+  const round = req.rounds[req.rounds.length - 1];
+  const acc = round.acceptance;
+  const interactive = req.stage === "acceptance";
+  const reason = FH.h("input", { "data-testid": "reject-reason-input", placeholder: "打回原因（必填）" });
+  const passNote = FH.h("input", { "data-testid": "pass-note-input", placeholder: "通过意见（可选）" });
+  const error = FH.h("span", { class: "error hidden", "data-testid": "reject-reason-error" }, "打回必须写原因");
+
+  let checkArea;
+  if (!acc) {
+    checkArea = FH.h("p", { class: "muted", "data-testid": "check-results" }, "检查尚未开始");
+  } else if (acc.phase === "checking") {
+    checkArea = FH.h("p", { class: "muted", "data-testid": "check-results" }, "检查中…");
+  } else if (acc.unconfigured) {
+    checkArea = FH.h("p", { class: "muted", "data-testid": "check-unconfigured" }, "未配置检查");
+  } else {
+    const failed = acc.results.some((r) => r.exitCode !== 0);
+    checkArea = FH.h("div", { "data-testid": "check-results" }, [
+      failed ? FH.h("div", { class: "warn", "data-testid": "check-failed-warning" }, "检查失败：仍可人工通过，结果将如实记入总结") : null,
+      acc.results.map(checkRow),
+    ]);
+  }
+
+  const verdictArea = !interactive || !acc || acc.phase !== "awaiting" ? null : FH.h("div", { class: "verdict", "data-testid": "verdict-area" }, [
+    FH.h("div", { class: "row-actions" }, [
+      passNote,
+      FH.h("button", { class: "btn primary", "data-testid": "verdict-pass", onclick: () => store.dispatch({ type: "flow/verdictPass", note: passNote.value }) }, "通过"),
+    ]),
+    FH.h("div", { class: "row-actions" }, [
+      reason,
+      FH.h("button", {
+        class: "btn danger", "data-testid": "verdict-reject",
+        onclick: () => {
+          const text = reason.value.trim();
+          if (!text) { error.classList.remove("hidden"); return; }
+          store.dispatch({ type: "flow/verdictReject", reason: text });
+        },
+      }, "打回"),
+      error,
+    ]),
+  ]);
+
+  return FH.h("div", { class: "panel", "data-testid": "panel-acceptance" }, [
+    FH.h("h2", {}, `#${req.seq} ${req.title}`),
+    field("验收标准", req.criteria, "acceptance-criteria"),
+    round.changes ? FH.renderChanges(round.changes) : null,
+    FH.h("h3", {}, "检查结果"),
+    checkArea,
+    interactive && acc && acc.phase === "awaiting"
+      ? FH.h("button", { class: "btn", "data-testid": "check-rerun", onclick: () => store.dispatch({ type: "flow/rerunChecks" }) }, "重新检查")
+      : null,
+    FH.h("h3", {}, "裁决"),
+    verdictArea || FH.h("p", { class: "muted", "data-testid": "verdict-record" },
+      acc && acc.verdict ? `已裁决：${acc.verdict === "pass" ? "通过" : "打回"}${acc.verdictNote ? `（${acc.verdictNote}）` : ""}` : "等待裁决"),
+  ]);
+};
+
+FH.PANELS.summary = (req, state, store) => {
+  const fields = FH.deriveSummaryFields(req);
+  const ready = req.summary !== null;
+  return FH.h("div", { class: "panel", "data-testid": "panel-summary" }, [
+    FH.h("h2", {}, `#${req.seq} ${req.title}`),
+    FH.h("h3", {}, "总结正文"),
+    FH.h("p", { "data-testid": "summary-body" }, ready ? req.summary.body : "总结生成中…"),
+    FH.h("h3", {}, "结构化字段"),
+    field("轮次数", String(fields.rounds), "summary-rounds"),
+    field("总耗时", FH.fmtDuration(fields.duration), "summary-duration"),
+    field("验收结论", fields.verdict, "summary-verdict"),
+    field("检查结果", fields.checks, "summary-checks"),
+    req.stage === "summary" && ready
+      ? FH.h("button", { class: "btn primary", "data-testid": "archive", onclick: () => store.dispatch({ type: "flow/archive" }) }, "归档")
+      : null,
+  ]);
+};
