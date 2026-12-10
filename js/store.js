@@ -1,0 +1,413 @@
+"use strict";
+// State machine and store. No DOM here, so the same file drives the Node smoke.
+const FH = (globalThis.FH ??= {});
+
+FH._lastRound = (req) => req.rounds[req.rounds.length - 1];
+FH._roundMatches = (req, roundId) => FH._lastRound(req).id === roundId;
+
+FH._applyPatch = (req, action) => {
+  req.title = action.patch.title;
+  req.body = action.patch.body;
+  req.criteria = action.patch.criteria;
+};
+
+FH._openRound = (req, now, resumedFrom) => {
+  const index = req.rounds.length + 1;
+  req.rounds.push({
+    id: `r${req.seq}:${index}`,
+    index,
+    branch: `onebyone/${req.seq}/${index}`,
+    status: "pending",
+    resumedFrom,
+    startedAt: now(),
+    endedAt: null,
+    log: [],
+    changes: null,
+    acceptance: null,
+  });
+  return FH._lastRound(req);
+};
+
+FH._applyRelease = (req, action, now) => {
+  req.releasedAt = now();
+  FH._openRound(req, now, null);
+};
+
+FH._appendUserLine = (req, action, now) => {
+  const round = FH._lastRound(req);
+  round.log.push({ seq: round.log.length + 1, role: "user", text: action.text, at: now() });
+};
+
+FH._closeRoundWithChanges = (req, action, now) => {
+  const round = FH._lastRound(req);
+  round.status = "ended";
+  round.endedAt = now();
+  round.changes = action.changes;
+  round.acceptance = { phase: "checking", unconfigured: false, results: null, runAt: null, verdict: null, verdictNote: "", decidedAt: null };
+};
+
+// Abort of an in-flight round closes it with a synthetic 人工中止 line. The
+// Readme 中断 state belongs to process death (story 37), out of MVP scope.
+FH._closeRoundAbort = (req, action, now) => {
+  const round = FH._lastRound(req);
+  if (round.status !== "ended") {
+    round.status = "ended";
+    round.endedAt = now();
+  }
+  round.log.push({ seq: round.log.length + 1, role: "user", text: "人工中止", at: now() });
+};
+
+FH._storeChecks = (req, action, now) => {
+  const acc = FH._lastRound(req).acceptance;
+  acc.phase = "awaiting";
+  acc.unconfigured = action.unconfigured;
+  acc.results = action.results;
+  acc.runAt = now();
+};
+
+FH._closeAcceptance = (req, action, now) => {
+  const acc = FH._lastRound(req).acceptance;
+  acc.verdict = "pass";
+  acc.verdictNote = action.note || "";
+  acc.decidedAt = now();
+};
+
+FH._openRoundFromReject = (req, action, now) => {
+  const round = FH._lastRound(req);
+  round.acceptance.verdict = "reject";
+  round.acceptance.verdictNote = action.reason;
+  round.acceptance.decidedAt = now();
+  round.status = "ended";
+  round.endedAt = now();
+  FH._openRound(req, now, action.reason);
+};
+
+FH._storeSummaryBody = (req, action) => {
+  req.summary = { body: action.body };
+};
+
+// ---------------------------------------------------------------------------
+// Transition table: composite stage keys name sub-states exactly as
+// docs/design-base.md names them. A missing (state, action) pair throws, so an
+// illegal user intent fails loudly instead of slipping in as a default branch.
+// Special destinations interpreted by the reducer: "ARCHIVED_COMPLETED",
+// "ARCHIVED_ABORTED". Edit and delete of queued or gated requirements are not
+// table rows: they target members outside the current slot, so the reducer
+// handles them in the dedicated branch below.
+// ---------------------------------------------------------------------------
+FH.TRANSITIONS = {
+  "requirements": {
+    "flow/release": { to: "implementation:pending", apply: FH._applyRelease, effect: "startRound" },
+    "flow/abort": { to: "ARCHIVED_ABORTED" },
+  },
+  "implementation:pending": {
+    "flow/roundStarted": { to: "implementation:running", guard: (r, a) => FH._roundMatches(r, a.roundId), apply: (req) => { FH._lastRound(req).status = "running"; } },
+    "flow/abort": { to: "ARCHIVED_ABORTED", effect: "abortRound", apply: FH._closeRoundAbort },
+  },
+  "implementation:running": {
+    "flow/intervene": { to: "implementation:running", guard: (r, a) => a.text.trim() !== "", apply: FH._appendUserLine },
+    "flow/roundEnded": { to: "acceptance:checking", guard: (r, a) => FH._roundMatches(r, a.roundId), apply: FH._closeRoundWithChanges, effect: "runChecks" },
+    "flow/abort": { to: "ARCHIVED_ABORTED", effect: "abortRound", apply: FH._closeRoundAbort },
+  },
+  "acceptance:checking": {
+    "flow/checksFinished": { to: "acceptance:awaiting", guard: (r, a) => FH._roundMatches(r, a.roundId), apply: FH._storeChecks },
+    "flow/abort": { to: "ARCHIVED_ABORTED" },
+  },
+  "acceptance:awaiting": {
+    "flow/verdictPass": { to: "summary:drafting", apply: FH._closeAcceptance, effect: "writeSummary" },
+    "flow/verdictReject": { to: "implementation:pending", guard: (r, a) => a.reason.trim() !== "", apply: FH._openRoundFromReject, effect: "startRound" },
+    "flow/rerunChecks": { to: "acceptance:checking", apply: (req) => { FH._lastRound(req).acceptance.phase = "checking"; }, effect: "runChecks" },
+    "flow/abort": { to: "ARCHIVED_ABORTED" },
+  },
+  "summary:drafting": {
+    "flow/summaryWritten": { to: "summary:ready", guard: (r, a) => a.reqId === r.id, apply: FH._storeSummaryBody },
+    "flow/abort": { to: "ARCHIVED_ABORTED" },
+  },
+  "summary:ready": {
+    "flow/archive": { to: "ARCHIVED_COMPLETED", guard: (r) => r.summary !== null },
+    "flow/abort": { to: "ARCHIVED_ABORTED" },
+  },
+};
+
+// Composite stage key of a requirement; the reducer looks transitions up here.
+FH._compositeOf = (req) => {
+  if (req.stage === "implementation") {
+    return FH._lastRound(req).status === "running" ? "implementation:running" : "implementation:pending";
+  }
+  if (req.stage === "acceptance") {
+    return `acceptance:${FH._lastRound(req).acceptance.phase}`;
+  }
+  if (req.stage === "summary") {
+    return req.summary === null ? "summary:drafting" : "summary:ready";
+  }
+  return req.stage;
+};
+
+// In-reducer pump: fill the empty current slot from the queue head, looping so
+// archive-then-advance lands in one dispatch and one render.
+FH._pump = (domain, now, effects) => {
+  while (domain.current === null && domain.queue.length > 0) {
+    const req = domain.queue.shift();
+    domain.current = req;
+    if (req.source === "manual") {
+      // Manual requirements carry release rights: they never wait at 需求.
+      req.stage = "implementation";
+      req.releasedAt = now();
+      const round = FH._openRound(req, now, null);
+      effects.push({ type: "startRound", roundId: round.id, projectId: req.projectId, branch: round.branch, resumeNote: null, reqTitle: req.title });
+    } else {
+      req.stage = "requirements";
+    }
+  }
+};
+
+FH._moveToArchive = (domain, req, outcome, now) => {
+  req.stage = null;
+  req.outcome = outcome;
+  req.archivedAt = now();
+  domain.archived.push(req);
+  if (domain.current === req) domain.current = null;
+};
+
+FH._makeRequirement = (payload, seq, createdAt, source) => ({
+  id: `req-${seq}-${Math.random().toString(36).slice(2, 8)}`,
+  seq,
+  title: payload.title,
+  body: payload.body,
+  criteria: payload.criteria,
+  source,
+  sourceNote: payload.sourceNote || (source === "manual" ? "手动创建" : "webhook"),
+  projectId: payload.projectId,
+  stage: "queued",
+  outcome: null,
+  rounds: [],
+  summary: null,
+  createdAt,
+  releasedAt: null,
+  archivedAt: null,
+});
+
+FH._reduceDomain = (domain, action, now) => {
+  const effects = [];
+
+  if (action.type === "flow/create" || action.type === "flow/simulateExternal") {
+    const source = action.type === "flow/create" ? "manual" : "external";
+    domain.queue.push(FH._makeRequirement(action.payload, domain.nextSeq, now(), source));
+    domain.nextSeq += 1;
+  } else if (action.type === "flow/editReq" || action.type === "flow/deleteReq") {
+    const inQueue = domain.queue.find((r) => r.id === action.id);
+    const gatedCurrent = domain.current !== null && domain.current.id === action.id && domain.current.stage === "requirements" ? domain.current : null;
+    const target = inQueue || gatedCurrent;
+    if (!target) throw new Error(`no editable requirement ${action.id}`);
+    if (action.type === "flow/editReq") {
+      FH._applyPatch(target, action);
+    } else {
+      if (target === domain.current) domain.current = null;
+      domain.queue = domain.queue.filter((r) => r.id !== action.id);
+    }
+  } else {
+    const req = domain.current;
+    if (!req) throw new Error(`no current requirement for ${action.type}`);
+    const key = FH._compositeOf(req);
+    const table = FH.TRANSITIONS[key];
+    const row = table && table[action.type];
+    if (!row) throw new Error(`illegal transition: ${key} x ${action.type}`);
+    if (row.guard && !row.guard(req, action)) throw new Error(`guard failed: ${action.type}`);
+
+    if (row.to === "ARCHIVED_ABORTED" || row.to === "ARCHIVED_COMPLETED") {
+      if (row.apply) row.apply(req, action, now);
+      FH._moveToArchive(domain, req, row.to === "ARCHIVED_COMPLETED" ? "completed" : "aborted", now);
+    } else {
+      const [stage] = row.to.split(":");
+      req.stage = stage;
+      if (row.apply) row.apply(req, action, now);
+      const round = FH._lastRound(req);
+      if (row.effect === "startRound") {
+        effects.push({ type: "startRound", roundId: round.id, projectId: req.projectId, branch: round.branch, resumeNote: round.resumedFrom, reqTitle: req.title });
+      } else if (row.effect === "runChecks") {
+        effects.push({ type: "runChecks", roundId: round.id, projectId: req.projectId, branch: round.branch });
+      } else if (row.effect === "writeSummary") {
+        effects.push({ type: "writeSummary", reqId: req.id });
+      }
+    }
+  }
+
+  FH._pump(domain, now, effects);
+  return effects;
+};
+
+FH.deriveDotMarkers = (domain) => {
+  const order = ["requirements", "implementation", "acceptance", "summary"];
+  const markers = {};
+  for (const stage of order) markers[stage] = "未开始";
+  const req = domain.current;
+  if (!req) return markers;
+  const pos = order.indexOf(req.stage);
+  for (let i = 0; i < order.length; i++) {
+    if (i < pos) markers[order[i]] = "已完成";
+    else if (i === pos) {
+      let m = "进行中";
+      if (req.stage === "implementation" && FH._lastRound(req).resumedFrom !== null) m = "被打回";
+      markers[order[i]] = m;
+    }
+  }
+  return markers;
+};
+
+FH.deriveStageBadge = (domain) => {
+  const req = domain.current;
+  if (!req) return "空闲";
+  const labels = { queued: "排队中", requirements: "需求", implementation: "实施", acceptance: "验收", summary: "总结" };
+  return labels[req.stage] || "已归档";
+};
+
+FH.deriveSummaryFields = (req) => {
+  const last = FH._lastRound(req);
+  const acc = last ? last.acceptance : null;
+  let checks = "未配置检查";
+  if (acc && acc.results !== null && acc.results.length > 0) {
+    checks = acc.results.every((r) => r.exitCode === 0) ? "检查通过" : "检查失败";
+  }
+  const duration = req.rounds.reduce((sum, r) => sum + ((r.endedAt ?? Date.now()) - r.startedAt), 0);
+  return {
+    rounds: req.rounds.length,
+    duration,
+    verdict: acc && acc.verdict === "pass" ? "通过" : acc && acc.verdict === "reject" ? "打回" : "无",
+    checks,
+  };
+};
+
+FH.buildSeedState = (now = Date.now) => {
+  const base = now();
+  // Seeded archived requirement: two rounds, first rejected, so F6 (read-only
+  // history across rounds) is demonstrable without driving a reject first.
+  const req = {
+    id: "req-seed-1", seq: 1,
+    title: "登录页增加空密码校验",
+    body: "登录表单提交时，若密码为空则提示错误，不发请求。",
+    criteria: "空密码提交出现提示；非空提交行为不变。",
+    source: "external", sourceNote: "webhook:gitlab",
+    projectId: "proj-web",
+    stage: null, outcome: "completed",
+    rounds: [
+      {
+        id: "r1:1", index: 1, branch: "onebyone/1/1", status: "ended",
+        resumedFrom: null, startedAt: base - 600000, endedAt: base - 480000,
+        log: [
+          { seq: 1, role: "agent", text: "开始实施：《登录页增加空密码校验》", at: base - 600000 },
+          { seq: 2, role: "agent", text: "定位登录校验逻辑", at: base - 580000 },
+          { seq: 3, role: "tool", text: "git checkout -b onebyone/1/1", at: base - 570000 },
+          { seq: 4, role: "agent", text: "完成改动并提交", at: base - 500000 },
+        ],
+        changes: { files: [{ path: "src/login.js", add: 8, del: 1 }], additions: 8, deletions: 1 },
+        acceptance: { phase: "awaiting", unconfigured: false, results: [{ command: "npm test", exitCode: 0, tail: "42 tests passed" }], runAt: base - 470000, verdict: "reject", verdictNote: "没有覆盖密码全为空格的情况", decidedAt: base - 460000 },
+      },
+      {
+        id: "r1:2", index: 2, branch: "onebyone/1/2", status: "ended",
+        resumedFrom: "没有覆盖密码全为空格的情况", startedAt: base - 400000, endedAt: base - 300000,
+        log: [
+          { seq: 1, role: "agent", text: "[续接] 上轮被打回：没有覆盖密码全为空格的情况", at: base - 400000 },
+          { seq: 2, role: "agent", text: "补充空格密码用例并通过", at: base - 350000 },
+        ],
+        changes: { files: [{ path: "src/login.js", add: 4, del: 2 }, { path: "src/login.test.js", add: 12, del: 0 }], additions: 16, deletions: 2 },
+        acceptance: { phase: "awaiting", unconfigured: false, results: [{ command: "npm test", exitCode: 0, tail: "43 tests passed" }], runAt: base - 320000, verdict: "pass", verdictNote: "用例覆盖到位", decidedAt: base - 310000 },
+      },
+    ],
+    summary: { body: "共 2 轮。第 1 轮实现空密码校验，因未覆盖全空格用例被打回；第 2 轮续接会话补充用例后通过验收。" },
+    createdAt: base - 700000, releasedAt: base - 610000, archivedAt: base - 200000,
+  };
+  return {
+    domain: {
+      queue: [],
+      current: null,
+      archived: [req],
+      projects: [
+        { id: "proj-web", name: "示例 Web", path: "C:/demo/web", checks: ["npm run lint", "npm test"] },
+        { id: "proj-none", name: "无检查项目", path: "C:/demo/legacy", checks: [] },
+        { id: "proj-fragile", name: "易碎库", path: "C:/demo/fragile", checks: ["npm test"] },
+      ],
+      nextSeq: 2,
+    },
+    ui: { selectedStage: "requirements", listOpen: false, listTab: "queue", openHistoryId: null, createOpen: false, editingQueueId: null },
+    version: 0,
+    streamVersion: 0,
+  };
+};
+
+FH.createStore = (seed, { now = () => Date.now() } = {}) => {
+  let state = seed;
+  let onEffects = null;
+  const subscribers = new Set();
+  const streamSinks = new Set();
+
+  const notify = () => { for (const fn of subscribers) fn(state); };
+  const notifySinks = (roundId, entries) => { for (const fn of streamSinks) fn(roundId, entries); };
+
+  const commit = (action) => {
+    const effects = FH._reduceDomain(state.domain, action, now);
+    state = { ...state, version: state.version + 1 };
+    // Reducer-appended lines (intervention, synthetic abort) must reach the
+    // mounted stream the same way port lines do, or the log and the DOM diverge.
+    if (action.type === "flow/intervene" && state.domain.current && state.domain.current.stage === "implementation") {
+      const round = FH._lastRound(state.domain.current);
+      notifySinks(round.id, [round.log[round.log.length - 1]]);
+    }
+    notify();
+    if (effects.length > 0 && onEffects) onEffects(effects);
+    return effects;
+  };
+
+  const store = {
+    getState: () => state,
+    subscribe(fn) { subscribers.add(fn); return () => subscribers.delete(fn); },
+    addStreamSink(fn) { streamSinks.add(fn); return () => streamSinks.delete(fn); },
+    setOnEffects(fn) { onEffects = fn; },
+
+    dispatch(action) {
+      if (action.type.startsWith("ui/")) {
+        state = { ...state, ui: FH._reduceUi(state.ui, action), version: state.version + 1 };
+        notify();
+        return;
+      }
+      commit(action);
+    },
+
+    // Async completions may lose their race against abort/archive. Dropping a
+    // stale completion is the designed behavior; throwing would punish a
+    // legitimate world-change.
+    dispatchAsync(action) {
+      try {
+        commit(action);
+      } catch (err) {
+        void err;
+      }
+    },
+
+    appendStreamLines(roundId, lines) {
+      const req = state.domain.current;
+      if (!req || req.stage === null) return;
+      const round = FH._lastRound(req);
+      if (!round || round.id !== roundId) return;
+      const at = now();
+      const entries = lines.map((line, i) => ({ seq: round.log.length + 1 + i, role: line.role, text: line.text, at }));
+      round.log.push(...entries);
+      state = { ...state, streamVersion: state.streamVersion + 1 };
+      notifySinks(roundId, entries);
+    },
+  };
+  return store;
+};
+
+FH._reduceUi = (ui, action) => {
+  switch (action.type) {
+    case "ui/selectStage": return { ...ui, selectedStage: action.stage, openHistoryId: null };
+    case "ui/openList": return { ...ui, listOpen: true, editingQueueId: null };
+    case "ui/closeList": return { ...ui, listOpen: false, openHistoryId: null };
+    case "ui/setListTab": return { ...ui, listTab: action.tab, openHistoryId: null };
+    case "ui/openHistory": return { ...ui, openHistoryId: action.id };
+    case "ui/openCreate": return { ...ui, createOpen: true };
+    case "ui/closeCreate": return { ...ui, createOpen: false };
+    case "ui/editQueue": return { ...ui, editingQueueId: action.id };
+    default: throw new Error(`unknown ui action ${action.type}`);
+  }
+};
