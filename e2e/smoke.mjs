@@ -4,8 +4,8 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 
 const load = (path) => (0, eval)(readFileSync(new URL(path, import.meta.url), "utf8"));
-load("../js/store.js");
-load("../js/ports.js");
+load("../web/js/store.js");
+load("../web/js/ports.js");
 const FH = globalThis.FH;
 
 const store = FH.createStore(FH.buildSeedState(), { now: () => Date.now() });

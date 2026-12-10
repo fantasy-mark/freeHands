@@ -3,7 +3,7 @@
 import { mkdirSync } from "node:fs";
 import { Browser, makeApi } from "./cdp.mjs";
 
-const BASE = (process.env.FH_BASE || new URL("../index.html", import.meta.url).href) + "?speed=400";
+const BASE = (process.env.FH_BASE || new URL("../web/index.html", import.meta.url).href) + "?speed=400";
 mkdirSync(new URL("./artifacts/", import.meta.url), { recursive: true });
 
 let browser;
