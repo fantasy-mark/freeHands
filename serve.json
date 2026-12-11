@@ -1,0 +1,10 @@
+{
+  "cleanUrls": false,
+  "trailingSlash": true,
+  "redirects": [
+    { "source": "/", "destination": "/web/" }
+  ],
+  "rewrites": [
+    { "source": "/web", "destination": "/web/index.html" }
+  ]
+}
