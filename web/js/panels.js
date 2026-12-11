@@ -43,7 +43,6 @@ const bindStreamSink = (store) => {
 const renderTplArea = (req, store) => {
   if (tplState.reqId !== req.id) tplState = { reqId: req.id, id: "", values: {} };
   const tpl = FH.TEMPLATES.find((t) => t.id === tplState.id) || null;
-  if (tpl) tplState.values = { ...Object.fromEntries(tpl.fields.map((f) => [f.key, f.prefill])), ...tplState.values };
   const rerender = () => FH.renderShell(FH.qs("#app"), store);
   const preview = FH.h("pre", { class: "tpl-preview", "data-testid": "prompt-preview" },
     tpl ? FH.assemblePrompt(tpl, tplState.values) : "");
@@ -56,8 +55,8 @@ const renderTplArea = (req, store) => {
   const fields = tpl ? tpl.fields.map((f) => FH.h("label", { class: `tpl-field${f.multiline ? " wide" : ""}` }, [
     FH.h("span", { class: "field-label" }, f.label),
     f.multiline
-      ? FH.h("textarea", { "data-testid": `tpl-field-${f.key}`, rows: 3, oninput: track(f.key) }, tplState.values[f.key] ?? f.prefill)
-      : FH.h("input", { "data-testid": `tpl-field-${f.key}`, value: tplState.values[f.key] ?? f.prefill, oninput: track(f.key) }),
+      ? FH.h("textarea", { "data-testid": `tpl-field-${f.key}`, rows: 3, placeholder: f.placeholder, oninput: track(f.key) }, tplState.values[f.key])
+      : FH.h("input", { "data-testid": `tpl-field-${f.key}`, value: tplState.values[f.key], placeholder: f.placeholder, oninput: track(f.key) }),
   ])) : [];
   const copy = FH.h("button", { class: "btn", "data-testid": "prompt-copy",
     onclick: async () => {

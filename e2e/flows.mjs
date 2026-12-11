@@ -216,8 +216,8 @@ flows.F9 = async () => {
   await pickTemplate("redesign");
   await api.waitTrue(() => api.exists("tpl-field-SURFACE"), "redesign fields rendered");
   await api.waitText("prompt-preview", "体验优先，先比再做");
-  const redesignPreview = await api.textOf("prompt-preview");
-  if (!redesignPreview.includes("删除可撤")) throw new Error("redesign prefill not assembled");
+  const redesignPlaceholder = await api.evaluate(`document.querySelector('[data-testid="tpl-field-GOAL"]').placeholder`);
+  if (redesignPlaceholder !== "排队者一眼看清每条需求卡在哪一阶段，删除可撤") throw new Error(`redesign placeholder missing: ${JSON.stringify(redesignPlaceholder)}`);
 };
 
 const ORDER = ["F2", "F1", "F3", "F5", "F4", "F6", "F7", "F8", "F9"];
