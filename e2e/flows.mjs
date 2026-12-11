@@ -185,7 +185,7 @@ flows.F9 = async () => {
   await externalTrigger({ title: "监控告警：接口错误率超阈值", body: "来自 webhook 的告警负载，请排查并修复。", criteria: "错误率回到阈值以下，补充回归用例。", projectId: "proj-web", sourceNote: "webhook:monitoring" });
   await api.waitText("stage-badge", "需求");
   await api.waitTrue(() => api.exists("prompt-template"), "template select shown");
-  const tplNames = await api.evaluate(`[...document.querySelector('[data-testid="prompt-template"]').options].map(o => o.textContent)`);
+  const tplNames = await api.evaluate(`[...document.querySelector('[data-testid="prompt-template"]').options].filter(o => o.value).map(o => o.textContent)`);
   if (JSON.stringify(tplNames) !== JSON.stringify(["理解项目模块", "功能实现", "重构", "bug修复", "文档撰写"])) throw new Error(`template registry wrong: ${JSON.stringify(tplNames)}`);
   await pickTemplate("feature");
   await api.waitTrue(() => api.exists("tpl-field-BEHAVIOR"), "feature fields rendered");
@@ -198,7 +198,8 @@ flows.F9 = async () => {
     await browser.send("Browser.grantPermissions", { permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
     await browser.send("Page.bringToFront");
     await api.click("prompt-copy");
-    const got = await api.evaluate("navigator.clipboard.readText()");
+    // Windows 剪贴板写入层把 LF 归一成 CRLF；比较语义内容，不比较行尾字节
+    const got = (await api.evaluate("navigator.clipboard.readText()")).replace(/\r\n/g, "\n");
     const want = await api.textOf("prompt-preview");
     if (got !== want) throw new Error(`clipboard mismatch: ${JSON.stringify(got.slice(0, 40))}`);
     clipChecked = true;
