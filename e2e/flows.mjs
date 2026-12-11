@@ -189,8 +189,10 @@ flows.F9 = async () => {
   if (JSON.stringify(tplNames) !== JSON.stringify(["理解项目模块", "功能实现", "重构", "bug修复", "文档撰写", "UI 重新设计"])) throw new Error(`template registry wrong: ${JSON.stringify(tplNames)}`);
   await pickTemplate("feature");
   await api.waitTrue(() => api.exists("tpl-field-BEHAVIOR"), "feature fields rendered");
+  const placeholder = await api.evaluate(`document.querySelector('[data-testid="tpl-field-BEHAVIOR"]').placeholder`);
+  if (placeholder !== "登录页提交空密码时拦截提交并在密码框下方提示") throw new Error(`placeholder missing: ${JSON.stringify(placeholder)}`);
   const preview = await api.waitText("prompt-preview", "先定数据形状");
-  if (!preview.includes("登录页提交空密码")) throw new Error("prefill not assembled into preview");
+  if (preview.includes("登录页提交空密码")) throw new Error("hint leaked into preview as value");
   await api.type("tpl-field-BEHAVIOR", "自定义目标文本");
   await api.waitText("prompt-preview", "自定义目标文本");
   let clipChecked = false;
