@@ -214,7 +214,8 @@ flows.F9 = async () => {
   await pickTemplate("redesign");
   await api.waitTrue(() => api.exists("tpl-field-SURFACE"), "redesign fields rendered");
   await api.waitText("prompt-preview", "体验优先，先比再做");
-  if (!preview.includes("删除可撤")) throw new Error("redesign prefill not assembled");
+  const redesignPreview = await api.textOf("prompt-preview");
+  if (!redesignPreview.includes("删除可撤")) throw new Error("redesign prefill not assembled");
 };
 
 const ORDER = ["F2", "F1", "F3", "F5", "F4", "F6", "F7", "F8", "F9"];
