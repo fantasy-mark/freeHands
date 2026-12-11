@@ -33,11 +33,13 @@ const passAndArchive = async () => {
   assert.equal(D().current, null, "archived requirement left the slot");
 };
 
-// --- Unit 1: manual create auto-releases into implementation (story 8) ---
+// --- Unit 1: create parks at 需求 for both sources; release opens the round ---
 store.dispatch({ type: "flow/create", payload: { title: "手动需求甲", body: "b", criteria: "c", projectId: "proj-web" } });
 assert.equal(cur() !== null && cur().source, "manual", "manual requirement became current");
-assert.equal(stageOf(cur()), "implementation", "manual auto-released");
+assert.equal(stageOf(cur()), "requirements", "manual parks at 需求 like external");
 assert.equal(D().queue.length, 0, "queue drained by pump");
+store.dispatch({ type: "flow/release" });
+assert.equal(stageOf(cur()), "implementation", "release opened the round");
 
 // --- Unit 2: agent streams lines and ends with a change summary (23, 26) ---
 await waitStage("acceptance");
@@ -93,8 +95,10 @@ store.dispatch({ type: "flow/create", payload: { title: "手动需求丙", body:
 await wait(50);
 store.dispatch({ type: "flow/abort" });
 assert.equal(D().archived[D().archived.length - 1].outcome, "aborted", "aborted archived");
-assert.equal(stageOf(cur()), "implementation", "queued manual requirement auto-advanced");
+assert.equal(stageOf(cur()), "requirements", "queued manual parks at 需求 after slot frees");
 assert.equal(cur().title, "手动需求丙", "earliest queued requirement took the slot");
+store.dispatch({ type: "flow/release" });
+assert.equal(stageOf(cur()), "implementation", "release started 丙's round");
 
 // --- Unit 11: 丙 completes normally ---
 await waitAcceptanceAwaiting();
@@ -102,6 +106,7 @@ await passAndArchive();
 
 // --- Unit 12: project without checks shows 未配置检查, still passable (30, 34) ---
 store.dispatch({ type: "flow/create", payload: { title: "手动需求丁", body: "b", criteria: "c", projectId: "proj-none" } });
+store.dispatch({ type: "flow/release" });
 await waitAcceptanceAwaiting();
 assert.equal(cur().rounds[0].acceptance.unconfigured, true, "未配置检查 flagged");
 store.dispatch({ type: "flow/verdictPass" });
@@ -111,6 +116,7 @@ assert.equal(stageOf(cur()), "summary", "pass with no checks allowed");
 for (let i = 0; i < 200 && (cur() === null || cur().summary === null); i++) await wait(25);
 store.dispatch({ type: "flow/archive" });
 store.dispatch({ type: "flow/create", payload: { title: "手动需求戊", body: "b", criteria: "c", projectId: "proj-fragile" } });
+store.dispatch({ type: "flow/release" });
 await waitAcceptanceAwaiting();
 assert.equal(cur().rounds[0].acceptance.results[0].exitCode, 1, "failing checks recorded");
 store.dispatch({ type: "flow/verdictPass" });

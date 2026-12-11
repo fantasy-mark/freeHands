@@ -16,20 +16,27 @@ async function freshPage() {
   browser.consoleErrors.length = 0;
 }
 
-async function createManual(api, { title, projectId }) {
+async function createManual(api, { title, projectId, release = true }) {
   await api.click("create-open");
   await api.type("create-title", title);
   await api.type("create-body", `${title}的正文`);
   await api.type("create-criteria", `${title}的验收标准`);
   if (projectId) await api.type("create-project", projectId);
   await api.click("create-submit");
+  if (release) {
+    await api.waitTrue(() => api.visible("req-release"), "release gate shown");
+    await api.click("req-release");
+  }
 }
 
 const flows = {};
 
-// 主流程：手动创建 → 自动放行 → 输出流 → 干预 → 检查 → 通过 → 总结 → 归档 → 队列推进
+// 主流程：手动创建 → 停在需求阶段（模版区可见）→ 放行 → 输出流 → 干预 → 检查 → 通过 → 总结 → 归档 → 队列推进
 flows.F2 = async () => {
-  await createManual(api, { title: "登录页空密码校验" });
+  await createManual(api, { title: "登录页空密码校验", release: false });
+  await api.waitText("stage-badge", "需求");
+  await api.waitTrue(() => api.exists("prompt-template"), "template area reachable for manual req");
+  await api.click("req-release");
   await api.waitText("stage-badge", "实施");
   await api.waitTrue(() => api.visible("panel-implementation"), "implementation panel shown");
   await api.waitText("round-branch", "onebyone/2/1");
@@ -40,11 +47,13 @@ flows.F2 = async () => {
   await api.waitText("stream", "自检完成");
   await api.waitTrue(() => api.visible("panel-acceptance"), "auto-followed to acceptance");
   await api.waitText("check-results", "通过");
-  await createManual(api, { title: "排队需求B" });
+  await createManual(api, { title: "排队需求B", release: false });
   await api.click("verdict-pass");
   await api.waitText("summary-body", "共 1 轮");
   await api.waitText("summary-rounds", "1");
   await api.click("archive");
+  await api.waitText("stage-badge", "需求");
+  await api.click("req-release");
   await api.waitText("stage-badge", "实施");
   await api.waitText("round-branch", "onebyone/3/1");
 };
@@ -144,7 +153,7 @@ flows.F7 = async () => {
 flows.F8 = async () => {
   await createManual(api, { title: "占用流程的需求" });
   await api.waitText("stage-badge", "实施");
-  await createManual(api, { title: "排队需求B" });
+  await createManual(api, { title: "排队需求B", release: false });
   await api.click("list-open");
   await api.waitText("queue-item-3", "排队需求B");
   await api.click("queue-edit-3");
