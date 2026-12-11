@@ -186,7 +186,7 @@ flows.F9 = async () => {
   await api.waitText("stage-badge", "需求");
   await api.waitTrue(() => api.exists("prompt-template"), "template select shown");
   const tplNames = await api.evaluate(`[...document.querySelector('[data-testid="prompt-template"]').options].filter(o => o.value).map(o => o.textContent)`);
-  if (JSON.stringify(tplNames) !== JSON.stringify(["理解项目模块", "功能实现", "重构", "bug修复", "文档撰写"])) throw new Error(`template registry wrong: ${JSON.stringify(tplNames)}`);
+  if (JSON.stringify(tplNames) !== JSON.stringify(["理解项目模块", "功能实现", "重构", "bug修复", "文档撰写", "UI 重新设计"])) throw new Error(`template registry wrong: ${JSON.stringify(tplNames)}`);
   await pickTemplate("feature");
   await api.waitTrue(() => api.exists("tpl-field-BEHAVIOR"), "feature fields rendered");
   const preview = await api.waitText("prompt-preview", "先定数据形状");
@@ -211,6 +211,10 @@ flows.F9 = async () => {
   await api.waitText("prompt-preview", "一文一模式");
   if ((await api.exists("tpl-field-DOC")) !== true) throw new Error("switched template fields missing");
   if ((await api.exists("tpl-field-BEHAVIOR")) !== false) throw new Error("old template fields linger");
+  await pickTemplate("redesign");
+  await api.waitTrue(() => api.exists("tpl-field-SURFACE"), "redesign fields rendered");
+  await api.waitText("prompt-preview", "体验优先，先比再做");
+  if (!preview.includes("删除可撤")) throw new Error("redesign prefill not assembled");
 };
 
 const ORDER = ["F2", "F1", "F3", "F5", "F4", "F6", "F7", "F8", "F9"];
