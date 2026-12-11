@@ -465,6 +465,7 @@ The harness asserts only through this list, never through internals.
 | F6 | open `history-item-1` (seeded 2-round record) → read-only detail shows round logs, acceptance opinions, check results, summary | 11 |
 | F7 | create requirement assigned to 无检查项目 (no worktrees) → worktree select hidden → enter 验收 → `check-unconfigured` visible, verdict still possible | 30, 32 |
 | F8 | create second req while flow busy → `queue-edit-<seq>` rename → assert → `queue-delete-<seq>` → gone | 10 |
+| F9 | externalTrigger web告警 → 需求 → template census (exactly the five scenario names 理解项目模块/功能实现/重构/bug修复/文档撰写, old skill-named entries gone) → pick 功能实现 → prefill assembled into preview → edit field updates preview → copy to clipboard (compare with CRLF normalized: Windows Chromium converts LF at the clipboard write layer) → pick 文档撰写 → fields swap, preview shows the docs body | 8 |
 
 Harness determinism: all flows run against `?speed=200`; waits are `waitFor(testid, text?)` polling with a timeout backstop, never fixed sleeps (test-behavior-not-implementation posture: assertions read literal DOM text the user would see).
 
