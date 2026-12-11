@@ -173,6 +173,7 @@ All page files are classic scripts attaching to `FH`, loaded by `index.html` in 
 | 13 | `js/views/panel-acceptance.js` | 验收 stage: criteria, check results or 未配置检查, re-run, verdicts, reject-reason error. |
 | 14 | `js/views/panel-summary.js` | 总结 stage: agent body, derived structured fields, 归档 button. |
 | 15 | `js/views/list.js` | Top-bar overlay: 队列/当前/历史 tabs, queue edit/delete, read-only history detail across rounds. |
+| 16 | `server.mjs` (repo root) | Zero-dependency Node server: static hosting with the serve.json route semantics plus the project API - `GET /api/projects` returns the persisted registry, `POST /api/projects` validates the directory, probes `git rev-parse --is-inside-work-tree` and `git worktree list --porcelain` (labels are path basenames), and persists to `data/projects.json`. |
 | 16 | `js/views/create.js` | Create form (title, body, criteria, project select) and the 模拟外部触发 button. |
 | 17 | `js/app.js` | Bootstrap: parse `?speed=`, seed, build store, build mocks, attach effects, first render. The only file knowing everything. |
 | 18 | `e2e/cdp.mjs` | Zero-dependency CDP client: launch Edge/Chrome with `--remote-debugging-port`, connect over `fetch` + `WebSocket` (Node 24 globals), `click(testid)`, `type(testid, text)`, `waitFor(testid, text?)`, `textOf(testid)`, `assertVisible(testid)`. |
@@ -442,6 +443,7 @@ Naming: English, dot/panel names match stage keys, dynamic ids embed `seq`. Acti
 | Interface | `FH.externalTrigger(payload)` | webhook stand-in; payload {title, body, criteria, projectId, sourceNote}, projectId defaults to the first project (F3/F5/F9) |
 | 需求 panel | `panel-requirements`, `req-source`, `req-project`, `req-worktree` | meta toolbar (story 5): `req-project` is an editable select at 需求 (persists via flow/editReq on change, read-only span elsewhere); `req-worktree` renders only when the project's `worktrees` list is non-empty - the stand-in for `git worktree list` until the backend lands. Title/body/criteria live on as read-only projections and queue-edit fields, not in this form |
 | 需求 panel | `prompt-template`, `tpl-field-<KEY>`, `prompt-preview`, `prompt-copy` | pre-implementation template area (F9) |
+| 添加项目 | `req-project` (`__add__` option), `proj-add-path`, `proj-add-submit`, `proj-add-cancel`, `proj-add-message`, `proj-nongit-badge` | inline add form under the meta toolbar; the path input is uncontrolled (module draft) so keystrokes survive the full-shell rerender; errors surface as `proj-add-message` (F10) |
 | 需求 panel | `req-release` | the single handover gate; every source parks here first (story 8 revised) |
 | 实施 panel | `panel-implementation`, `stream` | output stream `<pre>` (story 23) |
 | 实施 panel | `intervene-input`, `intervene-send` | intervention (stories 24-25) |
@@ -465,7 +467,8 @@ The harness asserts only through this list, never through internals.
 | F6 | open `history-item-1` (seeded 2-round record) → read-only detail shows round logs, acceptance opinions, check results, summary | 11 |
 | F7 | create requirement assigned to 无检查项目 (no worktrees) → worktree select hidden → enter 验收 → `check-unconfigured` visible, verdict still possible | 30, 32 |
 | F8 | create second req while flow busy → `queue-edit-<seq>` rename → assert → `queue-delete-<seq>` → gone | 10 |
-| F9 | externalTrigger web告警 → 需求 → template census (exactly the six scenario names 理解项目模块/功能实现/重构/bug修复/文档撰写/UI 重新设计, old skill-named entries gone) → pick 功能实现 → field placeholder attribute present, hint absent from preview → type into field updates preview → copy to clipboard (compare with CRLF normalized: Windows Chromium converts LF at the clipboard write layer) → pick 文档撰写 → fields swap, preview shows the docs body → pick UI 重新设计 → fields swap, placeholder present, hint absent from preview | 8 |
+| F9 | externalTrigger web告警 → 需求 → template census (exactly the six scenario names 理解项目模块/功能实现/重构/bug修复/文档撰写/UI 调整, old skill-named entries gone) → pick 功能实现 → field placeholder attribute present, hint absent from preview → type into field updates preview → copy to clipboard (compare with CRLF normalized: Windows Chromium converts LF at the clipboard write layer) → pick 文档撰写 → fields swap, preview shows the docs body → pick UI 调整 → fields swap, placeholder present, hint absent from preview | 8 |
+| F10 | harness builds a real temp git repo (init + commit + linked worktree) → pick ➕ 添加本地目录… → type repo path → 添加 → poll `/api/projects` until persisted (never race the POST) → assert git detected, worktrees = repo/wt-x basenames, project auto-selected, worktree select lists them → add a plain temp dir → assert git:false, worktree select hidden, 非 git badge visible | 18, 30, 32 |
 
 Harness determinism: all flows run against `?speed=200`; waits are `waitFor(testid, text?)` polling with a timeout backstop, never fixed sleeps (test-behavior-not-implementation posture: assertions read literal DOM text the user would see).
 

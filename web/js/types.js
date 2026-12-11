@@ -35,10 +35,17 @@
  *            createdAt:number, releasedAt:number|null, archivedAt:number|null}} Requirement
  */
 
-/** @typedef {{id:string, name:string, path:string, checks:string[], worktrees:string[]}} Project */
+/**
+ * `root` is the absolute local directory a real project was added from; demo
+ * seeds have null. `git` is the server's recognition result — false means the
+ * directory is not a git repository, so `worktrees` is empty and the view
+ * hides the select and shows the 非 git badge.
+ * @typedef {{id:string, name:string, path:string, root:string|null, git:boolean,
+ *            checks:string[], worktrees:string[]}} Project
+ */
 
-/** Worktrees stand in for `git worktree list` until the backend lands; an
- * empty list means the project offers no choice and the view hides the select. */
+/** An empty `worktrees` list means the project offers no choice and the view
+ * hides the select. */
 
 /**
  * Three buckets, not one array: the 队列/当前/历史 tabs and the state machine
@@ -49,7 +56,8 @@
 
 /** @typedef {{selectedStage:"requirements"|"implementation"|"acceptance"|"summary",
  *            listOpen:boolean, listTab:"queue"|"current"|"history",
- *            openHistoryId:string|null, editingQueueId:string|null}} UiState */
+ *            openHistoryId:string|null, editingQueueId:string|null,
+ *            addProjectOpen:boolean, addProjectMessage:string|null}} UiState */
 
 /** @typedef {{domain:DomainState, ui:UiState, version:number, streamVersion:number}} AppState */
 
@@ -59,7 +67,8 @@
  *            resumeNote:string|null, reqTitle:string}
  *         |{type:"runChecks", roundId:string, projectId:string, branch:string}
  *         |{type:"writeSummary", reqId:string}
- *         |{type:"abortRound", roundId:string}} Effect
+ *         |{type:"abortRound", roundId:string}
+ *         |{type:"createProject", root:string}} Effect
  */
 
 /**
@@ -67,5 +76,6 @@
  *                           resumeNote:string|null, reqTitle:string}) =>
  *                           {send:(text:string)=>void, abort:()=>void, done:Promise<ChangeSummary|null>},
  *           runChecks:(spec:{projectId:string, branch:string})=>Promise<CheckResult[]>,
- *           draftSummary:(req:Requirement)=>Promise<string>}} Ports
+ *           draftSummary:(req:Requirement)=>Promise<string>,
+ *           createProject:(root:string)=>Promise<Project>}} Ports
  */

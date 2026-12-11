@@ -117,11 +117,33 @@ FH._pushLine = (roundId, line) => {
 };
 
 /**
+ * Local project registry API. The server owns git recognition and
+ * persistence; on file:// both methods reject and the store keeps its seeds.
+ */
+FH.ProjectApi = () => ({
+  async list() {
+    const r = await fetch("/api/projects");
+    if (!r.ok) throw new Error(`读取项目失败: ${r.status}`);
+    return r.json();
+  },
+  async create(root) {
+    const r = await fetch("/api/projects", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ root }),
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.error || `添加项目失败: ${r.status}`);
+    return body;
+  },
+});
+
+/**
  * Executes reducer-emitted effect descriptors against the ports and feeds
  * completions back through dispatchAsync, which drops completions that lose
  * their race against abort or archive.
  */
-FH.createEffectRunner = (store, { implementer, checkRunner }) => {
+FH.createEffectRunner = (store, { implementer, checkRunner, projectApi }) => {
   FH._activeStore = store;
   const handles = new Map();
 
@@ -157,6 +179,13 @@ FH.createEffectRunner = (store, { implementer, checkRunner }) => {
         const handle = handles.get(effect.roundId);
         if (handle) handle.abort();
         handles.delete(effect.roundId);
+      } else if (effect.type === "createProject") {
+        projectApi.create(effect.root).then((project) => {
+          store.dispatchAsync({ type: "flow/projectAdded", project });
+          store.dispatch({ type: "ui/addProjectResult", message: null });
+        }).catch((err) => {
+          store.dispatch({ type: "ui/addProjectResult", message: err.message });
+        });
       }
     }
   };

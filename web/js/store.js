@@ -186,6 +186,21 @@ FH._reduceDomain = (domain, action, now) => {
     const source = action.type === "flow/create" ? "manual" : "external";
     domain.queue.push(FH._makeRequirement(action.payload, domain.nextSeq, now(), source));
     domain.nextSeq += 1;
+  } else if (action.type === "flow/addProject") {
+    // Registry request: the server probes git and the completion re-enters
+    // through flow/projectAdded (auto-select) or ui/addProjectResult (error).
+    effects.push({ type: "createProject", root: action.root });
+  } else if (action.type === "flow/projectAdded") {
+    domain.projects.push(action.project);
+    const cur = domain.current;
+    if (cur && cur.stage === "requirements") {
+      cur.projectId = action.project.id;
+      cur.worktree = null;
+    }
+  } else if (action.type === "flow/projectsHydrated") {
+    for (const p of action.projects) {
+      if (!domain.projects.some((s) => s.id === p.id)) domain.projects.push(p);
+    }
   } else if (action.type === "flow/editReq" || action.type === "flow/deleteReq") {
     const inQueue = domain.queue.find((r) => r.id === action.id);
     const gatedCurrent = domain.current !== null && domain.current.id === action.id && domain.current.stage === "requirements" ? domain.current : null;
@@ -314,13 +329,13 @@ FH.buildSeedState = (now = Date.now) => {
       current: null,
       archived: [req],
       projects: [
-        { id: "proj-web", name: "示例 Web", path: "C:/demo/web", checks: ["npm run lint", "npm test"], worktrees: ["main", "wt-login"] },
-        { id: "proj-none", name: "无检查项目", path: "C:/demo/legacy", checks: [], worktrees: [] },
-        { id: "proj-fragile", name: "易碎库", path: "C:/demo/fragile", checks: ["npm test"], worktrees: [] },
+        { id: "proj-web", name: "示例 Web", path: "C:/demo/web", root: null, git: true, checks: ["npm run lint", "npm test"], worktrees: ["main", "wt-login"] },
+        { id: "proj-none", name: "无检查项目", path: "C:/demo/legacy", root: null, git: true, checks: [], worktrees: [] },
+        { id: "proj-fragile", name: "易碎库", path: "C:/demo/fragile", root: null, git: true, checks: ["npm test"], worktrees: [] },
       ],
       nextSeq: 2,
     },
-    ui: { selectedStage: "requirements", listOpen: false, listTab: "queue", openHistoryId: null, editingQueueId: null },
+    ui: { selectedStage: "requirements", listOpen: false, listTab: "queue", openHistoryId: null, editingQueueId: null, addProjectOpen: false, addProjectMessage: null },
     version: 0,
     streamVersion: 0,
   };
@@ -398,6 +413,8 @@ FH._reduceUi = (ui, action) => {
     case "ui/setListTab": return { ...ui, listTab: action.tab, openHistoryId: null };
     case "ui/openHistory": return { ...ui, openHistoryId: action.id };
     case "ui/editQueue": return { ...ui, editingQueueId: action.id };
+    case "ui/addProjectOpen": return { ...ui, addProjectOpen: action.open, addProjectMessage: null };
+    case "ui/addProjectResult": return { ...ui, addProjectMessage: action.message };
     default: throw new Error(`unknown ui action ${action.type}`);
   }
 };

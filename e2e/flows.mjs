@@ -44,7 +44,7 @@ flows.F2 = async () => {
   if (await api.exists("create-open")) throw new Error("old create-open button still rendered");
   if (await api.exists("req-title") || await api.exists("req-body") || await api.exists("req-criteria")) throw new Error("redundant title/body/criteria fields still rendered");
   const projects = await api.evaluate(`[...document.querySelector('[data-testid="req-project"]').options].map(o => o.textContent)`);
-  if (JSON.stringify(projects) !== JSON.stringify(["示例 Web", "无检查项目", "易碎库"])) throw new Error(`req-project options wrong: ${JSON.stringify(projects)}`);
+  if (JSON.stringify(projects) !== JSON.stringify(["示例 Web", "无检查项目", "易碎库", "➕ 添加本地目录…"])) throw new Error(`req-project options wrong: ${JSON.stringify(projects)}`);
   const worktrees = await api.evaluate(`[...document.querySelector('[data-testid="req-worktree"]').options].map(o => o.value)`);
   if (JSON.stringify(worktrees) !== JSON.stringify(["", "main", "wt-login"])) throw new Error(`req-worktree options wrong: ${JSON.stringify(worktrees)}`);
   await pickSelect("req-worktree", "wt-login");
@@ -232,26 +232,33 @@ flows.F10 = async () => {
     const wt = join(parent, "wt-x");
     execSync(`git init "${repo}" && git -C "${repo}" config user.email t@t && git -C "${repo}" config user.name t && type nul > "${join(repo, "f.txt")}" && git -C "${repo}" add f.txt && git -C "${repo}" commit -m init && git -C "${repo}" worktree add "${wt}"`, { shell: "cmd.exe" });
     const plain = mkdtempSync(join(tmpdir(), "fh-plain-"));
-    await api.click("create-new");
-    await api.waitTrue(() => api.exists("prompt-template"), "panel ready");
-    await pickSelect("req-project", "__add__");
-    await api.type("proj-add-path", repo);
-    await api.click("proj-add-submit");
-    const apiList = await api.evaluate("fetch('/api/projects').then(r => r.json())");
-    const added = apiList.find((p) => p.root === repo);
-    if (!added) throw new Error(`added git project missing: ${JSON.stringify(apiList)}`);
-    if (added.git !== true) throw new Error(`git not detected: ${JSON.stringify(added)}`);
-    if (JSON.stringify(added.worktrees) !== JSON.stringify(["repo", "wt-x"])) throw new Error(`worktrees wrong: ${JSON.stringify(added.worktrees)}`);
+  const projectsInRegistry = () => api.evaluate("fetch('/api/projects').then(r => r.json())");
+  await api.click("create-new");
+  await api.waitTrue(() => api.exists("prompt-template"), "panel ready");
+  await pickSelect("req-project", "__add__");
+  await api.type("proj-add-path", repo);
+  await api.click("proj-add-submit");
+  // The POST probes git on the server; poll until the entry lands, never race it.
+  let added = null;
+  await api.waitTrue(async () => {
+    added = (await projectsInRegistry()).find((p) => p.root === repo);
+    return Boolean(added);
+  }, "added git project persisted");
+  if (added.git !== true) throw new Error(`git not detected: ${JSON.stringify(added)}`);
+  if (JSON.stringify(added.worktrees) !== JSON.stringify(["repo", "wt-x"])) throw new Error(`worktrees wrong: ${JSON.stringify(added.worktrees)}`);
     await api.waitTrue(() => api.evaluate(`document.querySelector('[data-testid="req-project"]').value === ${JSON.stringify(added.id)}`), "new project auto-selected");
     const wts = await api.evaluate(`[...document.querySelector('[data-testid="req-worktree"]').options].map(o => o.value)`);
     if (JSON.stringify(wts) !== JSON.stringify(["", "repo", "wt-x"])) throw new Error(`worktree select wrong: ${JSON.stringify(wts)}`);
     await pickSelect("req-project", "__add__");
     await api.type("proj-add-path", plain);
     await api.click("proj-add-submit");
-    const apiList2 = await api.evaluate("fetch('/api/projects').then(r => r.json())");
-    const plain2 = apiList2.find((p) => p.root === plain);
-    if (!plain2 || plain2.git !== false) throw new Error(`plain dir not recognized: ${JSON.stringify(apiList2)}`);
-    await api.waitTrue(() => api.evaluate(`document.querySelector('[data-testid="req-project"]').value === ${JSON.stringify(plain2.id)}`), "plain project auto-selected");
+    let plainAdded = null;
+    await api.waitTrue(async () => {
+      plainAdded = (await projectsInRegistry()).find((p) => p.root === plain);
+      return Boolean(plainAdded);
+    }, "plain project persisted");
+    if (plainAdded.git !== false) throw new Error(`plain dir not recognized: ${JSON.stringify(plainAdded)}`);
+    await api.waitTrue(() => api.evaluate(`document.querySelector('[data-testid="req-project"]').value === ${JSON.stringify(plainAdded.id)}`), "plain project auto-selected");
     if ((await api.exists("req-worktree")) !== false) throw new Error("worktree select shown for non-git project");
     if ((await api.visible("proj-nongit-badge")) !== true) throw new Error("non-git badge missing");
     rmSync(plain, { recursive: true, force: true });

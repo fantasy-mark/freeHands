@@ -8,6 +8,8 @@ let sinkBound = false;
 // 模版选择是视图辅助而非流程状态，留在模块级（同 activeStream 先例），
 // 按需求 id 记忆；换需求即失效，避免上一条的填写串进下一条。
 let tplState = { reqId: null, id: "", values: {} };
+// 添加项目表单的路径草稿，同上：视图辅助、模块级、换需求即失效。
+let addPathDraft = "";
 
 FH.PANELS = {};
 
@@ -99,22 +101,52 @@ FH.PANELS.requirements = (req, state, store) => {
   // The template fill is the requirement's content; the only choices left in
   // the default form are the project and, when the project exposes worktrees,
   // which git worktree the agent should work in. Both persist on change.
+  // The path draft stays module-level (uncontrolled) so keystrokes never lose
+  // focus to the full-shell rerender, same posture as tplState.
+  if (tplState.reqId !== req.id) addPathDraft = "";
   const projectSelect = FH.h("select", { "data-testid": "req-project",
-    onchange: (e) => store.dispatch({ type: "flow/editReq", id: req.id, patch: { projectId: e.target.value, worktree: null } }) },
-    state.domain.projects.map((p) => FH.h("option", { value: p.id }, p.name)));
+    onchange: (e) => {
+      if (e.target.value === "__add__") {
+        store.dispatch({ type: "ui/addProjectOpen", open: true });
+        e.target.value = req.projectId;
+        return;
+      }
+      store.dispatch({ type: "flow/editReq", id: req.id, patch: { projectId: e.target.value, worktree: null } });
+    } },
+    [...state.domain.projects.map((p) => FH.h("option", { value: p.id }, p.name)),
+      FH.h("option", { value: "__add__" }, "➕ 添加本地目录…")]);
   projectSelect.value = req.projectId;
-  const worktrees = state.domain.projects.find((p) => p.id === req.projectId)?.worktrees ?? [];
+  const chosen = state.domain.projects.find((p) => p.id === req.projectId);
+  const worktrees = chosen?.worktrees ?? [];
   const worktreeSelect = worktrees.length === 0 ? null : FH.h("select", { "data-testid": "req-worktree",
     onchange: (e) => store.dispatch({ type: "flow/editReq", id: req.id, patch: { worktree: e.target.value } }) },
     [FH.h("option", { value: "" }, "默认"), ...worktrees.map((w) => FH.h("option", { value: w }, w))]);
   if (worktreeSelect) worktreeSelect.value = req.worktree ?? "";
+  const addForm = state.ui.addProjectOpen ? FH.h("div", { class: "add-project" }, [
+    FH.h("input", { "data-testid": "proj-add-path", placeholder: "本地目录绝对路径，如 C:/works/my-repo",
+      oninput: (e) => { addPathDraft = e.target.value; } }),
+    FH.h("button", { class: "btn primary", "data-testid": "proj-add-submit",
+      onclick: () => {
+        store.dispatch({ type: "ui/addProjectOpen", open: false });
+        store.dispatch({ type: "flow/addProject", root: addPathDraft.trim() });
+        addPathDraft = "";
+      } }, "添加"),
+    FH.h("button", { class: "btn", "data-testid": "proj-add-cancel",
+      onclick: () => store.dispatch({ type: "ui/addProjectOpen", open: false }) }, "取消"),
+  ]) : null;
+  const addMessage = state.ui.addProjectMessage
+    ? FH.h("span", { class: "error", "data-testid": "proj-add-message" }, state.ui.addProjectMessage)
+    : null;
   return FH.h("div", { class: "panel", "data-testid": "panel-requirements" }, [
     FH.h("h2", {}, `#${req.seq} ${req.title}（待放行）`),
     FH.h("div", { class: "req-meta" }, [
       field("来源", req.sourceNote, "req-source"),
       FH.h("label", { class: "meta-item" }, [FH.h("span", { class: "field-label" }, "项目"), projectSelect]),
       worktreeSelect ? FH.h("label", { class: "meta-item" }, [FH.h("span", { class: "field-label" }, "worktree"), worktreeSelect]) : null,
+      chosen && chosen.git === false ? FH.h("span", { class: "badge badge-nongit", "data-testid": "proj-nongit-badge" }, "非 git") : null,
     ]),
+    addForm,
+    addMessage,
     renderTplArea(req, store),
     FH.h("div", { class: "row-actions panel-actions" }, [
       FH.h("button", {
