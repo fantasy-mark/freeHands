@@ -73,6 +73,7 @@ e2e asserts through testids, so drift fails the suite.
 
 Base design = candidate B's package, with the consolidated module map above. Canonical pieces it
 defines and that carry into implementation unchanged: the composite-stage transition table, the
-`enterFlow` manual-auto-release rule, in-reducer `pump` for archive-then-advance atomicity,
+unified park-at-需求 rule with `release` as the single gate (story 8 revised), in-reducer `pump`
+for archive-then-advance atomicity,
 `dispatchAsync` stale-drop, the append-only stream channel, the testid inventory, the seeded data,
 `?speed=` fast mode, the MockImplementer scripted-step shape with the `resumeNote` first line.

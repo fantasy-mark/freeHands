@@ -144,20 +144,13 @@ FH._compositeOf = (req) => {
 };
 
 // In-reducer pump: fill the empty current slot from the queue head, looping so
-// archive-then-advance lands in one dispatch and one render.
-FH._pump = (domain, now, effects) => {
+// archive-then-advance lands in one dispatch and one render. Every source
+// parks at 需求; release is the single handover gate (unified paths).
+FH._pump = (domain) => {
   while (domain.current === null && domain.queue.length > 0) {
     const req = domain.queue.shift();
     domain.current = req;
-    if (req.source === "manual") {
-      // Manual requirements carry release rights: they never wait at 需求.
-      req.stage = "implementation";
-      req.releasedAt = now();
-      const round = FH._openRound(req, now, null);
-      effects.push({ type: "startRound", roundId: round.id, projectId: req.projectId, branch: round.branch, resumeNote: null, reqTitle: req.title });
-    } else {
-      req.stage = "requirements";
-    }
+    req.stage = "requirements";
   }
 };
 
@@ -232,7 +225,7 @@ FH._reduceDomain = (domain, action, now) => {
     }
   }
 
-  FH._pump(domain, now, effects);
+  FH._pump(domain);
   return effects;
 };
 

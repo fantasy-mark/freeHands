@@ -24,7 +24,7 @@ freeHands MVP
 - URL param ?speed=<n> divides every mock delay; the e2e harness uses ?speed=200 (fast mode).
 - Left sidebar: 4 dots switch the stage panel you are VIEWING. They never change the requirement's stage.
 - Top bar 需求列表 opens 队列 / 当前 / 历史 tabs; history entries open a read-only full record.
-- 模拟外部触发 stands in for the webhook: it creates a requirement that stops at 需求 awaiting 放行.
+- 模拟外部触发 stands in for the webhook; both it and manual creation produce a requirement that stops at 需求 awaiting 放行 (unified paths, story 8 revised).
 - No persistence. Reload resets everything. No login.
 ```
 
@@ -150,7 +150,7 @@ The Readme's access patterns decide the shape.
 - "完整只读地看到它每一轮" (story 11): encoded as **append-only `rounds` and `round.log`**. Nothing in the machine ever rewrites a closed round; the history view is a projection, not a copy.
 - Requirement numbering with a separate internal id (constraint 8): `id` is an opaque string, `seq` is the display number. Both come from one counter; testids use `seq` only.
 
-Derived, never stored (single source of truth per invariant): dot progress markers, summary structured fields (round count, total duration, verdict, check results), queue-overview counts, `auto-release` eligibility (a function of `origin`). These are selectors over immutable history.
+Derived, never stored (single source of truth per invariant): dot progress markers, summary structured fields (round count, total duration, verdict, check results), queue-overview counts. These are selectors over immutable history.
 
 ### Module map (load order is the layer order)
 
@@ -168,7 +168,7 @@ All page files are classic scripts attaching to `FH`, loaded by `index.html` in 
 | 8 | `js/seed.js` | Three seed projects and one pre-archived two-round requirement so history (F6) is demonstrable without driving a reject first. |
 | 9 | `js/effects.js` | `createEffectRunner`. Translates effect descriptors into port calls, wires port callbacks back into the store. Owns the live handle registry for abort. |
 | 10 | `js/views/shell.js` | Layout, 4 dots with derived markers, top bar with stage badge, delegates to the active panel. |
-| 11 | `js/views/panel-requirements.js` | 需求 stage: title/body/criteria/source/project, edit form, 放行 (gated only). |
+| 11 | `js/views/panel-requirements.js` | 需求 stage: title/body/criteria/source/project, edit form, template area, 放行 (every source parks here). |
 | 12 | `js/views/panel-implementation.js` | 实施 stage: stream, intervention box, abort, change summary. Registers the stream sink on mount. |
 | 13 | `js/views/panel-acceptance.js` | 验收 stage: criteria, check results or 未配置检查, re-run, verdicts, reject-reason error. |
 | 14 | `js/views/panel-summary.js` | 总结 stage: agent body, derived structured fields, 归档 button. |
@@ -245,7 +245,7 @@ Call chains stay flat by rule: view → dispatch → reducer, and view → state
  * @property {string} title
  * @property {string} body
  * @property {string} acceptanceCriteria
- * @property {Origin} origin                 // manual requirements auto-release (story 8)
+ * @property {Origin} origin                 // every origin parks at 需求; release is the one gate (story 8 revised)
  * @property {string} source                 // "" for manual; payload digest or schedule id otherwise
  * @property {string} projectId
  * @property {Stage|null} stage              // null iff the requirement sits in the archived bucket
@@ -301,11 +301,10 @@ Call chains stay flat by rule: view → dispatch → reducer, and view → state
 
 Composite stage keys name sub-states. "current" below means `state.domain.current`. `pump` is an in-reducer pure step (no async): while `current` is null and `queue` is non-empty, shift the head and apply `enterFlow`, which may append further effects to the same dispatch. That makes archive-then-advance atomic in one dispatch and one render.
 
-`enterFlow(req, now)` is the single source of truth for "a requirement becomes current":
+`FH._pump(domain)` is the single source of truth for "a requirement becomes current":
 
 ```
-if req.origin === "manual":  stage = "implementation:pending", releasedAt = now, effects += [startRound]
-else:                        stage = "requirements"          (waits for 放行, stories 6-7)
+stage = "requirements"      (every origin waits for 放行, stories 6-7 and 8 revised)
 ```
 
 | From state | Action | Guard | To state | Effects |
@@ -336,7 +335,7 @@ else:                        stage = "requirements"          (waits for 放行, 
 | `summary:ready` | `flow/abort` | - | `archived(aborted)` | `pump` |
 | `archived` | (none) | terminal; no action applies | - | - |
 
-Explicitly rejected transitions (the table has no row, so dispatch throws): release from any state but `requirements`; any backward move other than `verdict reject`; any action against an archived requirement; `release` on a manual requirement (manuals auto-release in `enterFlow` and never sit at `requirements`).
+Explicitly rejected transitions (the table has no row, so dispatch throws): release from any state but `requirements`; any backward move other than `verdict reject`; any action against an archived requirement.
 
 Checks that fail do NOT block `verdict pass` (story 34). The guard list contains no check-status condition; the failure is surfaced by the view (`check-failed-warning`) and recorded in the derived summary.
 
@@ -439,7 +438,7 @@ Naming: English, dot/panel names match stage keys, dynamic ids embed `seq`. Acti
 | List | `queue-item-<seq>`, `queue-edit-<seq>`, `queue-delete-<seq>` | queued rows, edit/delete (story 10, F8) |
 | List | `history-item-<seq>` | history rows (F6) |
 | List | `history-detail`, `history-detail-round-<n>`, `history-detail-close` | read-only full record incl. per-round log, checks, opinions, summary |
-| Create | `create-open`, `create-panel`, `create-title`, `create-body`, `create-criteria`, `create-project`, `create-submit` | manual creation (story 8 path) |
+| Create | `create-open`, `create-panel`, `create-title`, `create-body`, `create-criteria`, `create-project`, `create-submit` | manual creation (parks at 需求, then 放行) |
 | Create | `mock-external-trigger` | webhook stand-in (F3) |
 | 需求 panel | `panel-requirements`, `req-title`, `req-body`, `req-criteria`, `req-source`, `req-project` | shown fields (story 5) |
 | 需求 panel | `req-edit`, `req-save`, `req-release` | edit + gate (stories 6-7; release absent for manual) |
@@ -458,7 +457,7 @@ The harness asserts only through this list, never through internals.
 | Flow | Steps (harness view) | Stories |
 |---|---|---|
 | F1 | click each dot; assert the matching `panel-*` appears, `stage-badge` and markers unchanged | 1-4 |
-| F2 | `create-submit` (manual, flow idle) → auto-release → `stream` lines appear → send intervention, assert 人工 line in stream → `change-summary` appears → auto `check-results` on entering 验收 → `verdict-pass` → `summary-body` + derived fields → `archive` → second manual req (queued first) auto-advances into 实施 | 8, 23-26, 29, 32, 40-43 |
+| F2 | `create-submit` (manual, flow idle) → parks at 需求 (`stage-badge`, template area reachable) → `req-release` → `stream` lines appear → send intervention, assert 人工 line in stream → `change-summary` appears → auto `check-results` on entering 验收 → `verdict-pass` → `summary-body` + derived fields → `archive` → second manual req (queued first) parks at 需求 → `req-release` → 实施 | 8 revised, 23-26, 29, 32, 40-43 |
 | F3 | `mock-external-trigger` → waits at 需求 → edit → `req-release` → round 1 → `verdict-reject` without reason blocked (`reject-reason-error`) → with reason → `round-branch` = `onebyone/<seq>/2`, resume line contains reason → pass → summary → archive → history shows both rounds | 6, 7, 21-22, 33, 35-36 |
 | F4 | during 实施 `stream`, click `abort` → archived 已中止 → queue advances → `history-item` present | 38-39, 42 |
 | F5 | `verdict-reject` with empty reason shows `reject-reason-error`, no state change | 33 |
@@ -502,4 +501,4 @@ Left empty for the orchestrator.
 
 ## Next implementation step
 
-Write `machine.js` with the literal `TRANSITIONS` table and `store.js` as its interpreter, then drive a console-only smoke sequence (create → auto-release → roundStarted → roundEnded → checksFinished → verdict pass → summaryWritten → archive → pump) asserting every hop against the table above before any view code exists.
+Write `machine.js` with the literal `TRANSITIONS` table and `store.js` as its interpreter, then drive a console-only smoke sequence (create → 需求 → release → roundStarted → roundEnded → checksFinished → verdict pass → summaryWritten → archive → pump) asserting every hop against the table above before any view code exists.

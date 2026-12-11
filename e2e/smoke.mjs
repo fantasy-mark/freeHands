@@ -22,8 +22,10 @@ const waitStage = async (target) => {
 };
 const waitAcceptanceAwaiting = async () => {
   await waitStage("acceptance");
-  for (let i = 0; i < 200 && cur().rounds[0].acceptance.phase !== "awaiting"; i++) await wait(25);
-  assert.equal(cur().rounds[0].acceptance.phase, "awaiting", "checks never finished");
+  // Poll the LAST round: after a reject, rounds[0]'s phase stays "awaiting"
+  // from its own acceptance and would let verdictPass fire mid-round-2.
+  for (let i = 0; i < 200 && cur().rounds[cur().rounds.length - 1].acceptance.phase !== "awaiting"; i++) await wait(25);
+  assert.equal(cur().rounds[cur().rounds.length - 1].acceptance.phase, "awaiting", "checks never finished");
 };
 const passAndArchive = async () => {
   store.dispatch({ type: "flow/verdictPass" });

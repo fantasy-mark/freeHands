@@ -236,7 +236,7 @@ FH.renderCreateOverlay = (state, store) => {
             store.dispatch({ type: "flow/create", payload: { title: title.value, body: body.value, criteria: criteria.value, projectId: project.value } });
             store.dispatch({ type: "ui/closeCreate" });
           },
-        }, "创建（手动，轮到即自动放行）"),
+        }, "创建（停在需求阶段待放行）"),
         FH.h("button", {
           class: "btn", "data-testid": "mock-external-trigger",
           onclick: () => {
