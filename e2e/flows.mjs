@@ -45,8 +45,8 @@ flows.F2 = async () => {
   const worktrees = await api.evaluate(`[...document.querySelector('[data-testid="req-worktree"]').options].map(o => o.value)`);
   if (JSON.stringify(worktrees) !== JSON.stringify(["", "main", "wt-login"])) throw new Error(`req-worktree options wrong: ${JSON.stringify(worktrees)}`);
   await pickSelect("req-worktree", "wt-login");
-  await pickTemplate("tdd");
-  await api.waitTrue(() => api.exists("tpl-field-USER_TARGET"), "template fields rendered");
+  await pickTemplate("feature");
+  await api.waitTrue(() => api.exists("tpl-field-BEHAVIOR"), "template fields rendered");
   if ((await api.evaluate(`document.querySelector('[data-testid="req-worktree"]').value`)) !== "wt-login") throw new Error("worktree selection lost on rerender");
   await api.click("req-release");
   await api.waitText("stage-badge", "实施");
@@ -185,11 +185,13 @@ flows.F9 = async () => {
   await externalTrigger({ title: "监控告警：接口错误率超阈值", body: "来自 webhook 的告警负载，请排查并修复。", criteria: "错误率回到阈值以下，补充回归用例。", projectId: "proj-web", sourceNote: "webhook:monitoring" });
   await api.waitText("stage-badge", "需求");
   await api.waitTrue(() => api.exists("prompt-template"), "template select shown");
-  await pickTemplate("tdd");
-  await api.waitTrue(() => api.exists("tpl-field-USER_TARGET"), "tdd fields rendered");
-  const preview = await api.waitText("prompt-preview", "使用 tdd 技能帮我");
+  const tplNames = await api.evaluate(`[...document.querySelector('[data-testid="prompt-template"]').options].map(o => o.textContent)`);
+  if (JSON.stringify(tplNames) !== JSON.stringify(["理解项目模块", "功能实现", "重构", "bug修复", "文档撰写"])) throw new Error(`template registry wrong: ${JSON.stringify(tplNames)}`);
+  await pickTemplate("feature");
+  await api.waitTrue(() => api.exists("tpl-field-BEHAVIOR"), "feature fields rendered");
+  const preview = await api.waitText("prompt-preview", "先定数据形状");
   if (!preview.includes("登录页提交空密码")) throw new Error("prefill not assembled into preview");
-  await api.type("tpl-field-USER_TARGET", "自定义目标文本");
+  await api.type("tpl-field-BEHAVIOR", "自定义目标文本");
   await api.waitText("prompt-preview", "自定义目标文本");
   let clipChecked = false;
   try {
@@ -204,10 +206,10 @@ flows.F9 = async () => {
     console.log(`F9 clipboard check skipped: ${err.message}`);
   }
   if (!clipChecked) await api.click("prompt-copy");
-  await pickTemplate("attack-premise");
-  await api.waitText("prompt-preview", "前提");
-  if ((await api.exists("tpl-field-PREMISE")) !== true) throw new Error("switched template fields missing");
-  if ((await api.exists("tpl-field-USER_TARGET")) !== false) throw new Error("old template fields linger");
+  await pickTemplate("docs");
+  await api.waitText("prompt-preview", "一文一模式");
+  if ((await api.exists("tpl-field-DOC")) !== true) throw new Error("switched template fields missing");
+  if ((await api.exists("tpl-field-BEHAVIOR")) !== false) throw new Error("old template fields linger");
 };
 
 const ORDER = ["F2", "F1", "F3", "F5", "F4", "F6", "F7", "F8", "F9"];
