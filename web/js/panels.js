@@ -53,7 +53,7 @@ const renderTplArea = (req, store) => {
     [FH.h("option", { value: "" }, "选择指导模版…"),
       ...FH.TEMPLATES.map((t) => FH.h("option", { value: t.id }, t.name))]);
   select.value = tplState.id;
-  const fields = tpl ? tpl.fields.map((f) => FH.h("label", { class: "tpl-field" }, [
+  const fields = tpl ? tpl.fields.map((f) => FH.h("label", { class: `tpl-field${f.multiline ? " wide" : ""}` }, [
     FH.h("span", { class: "field-label" }, f.label),
     f.multiline
       ? FH.h("textarea", { "data-testid": `tpl-field-${f.key}`, rows: 3, oninput: track(f.key) }, tplState.values[f.key] ?? f.prefill)
@@ -79,7 +79,7 @@ const renderTplArea = (req, store) => {
     } }, "复制提示词");
   return FH.h("div", { class: "tpl-area" }, [
     FH.h("label", {}, "实施前指导模版"), select,
-    tpl ? FH.h("div", { class: "form" }, fields) : null,
+    tpl ? FH.h("div", { class: "tpl-fields" }, fields) : null,
     tpl ? preview : null,
     tpl ? copy : null,
   ]);
@@ -97,31 +97,30 @@ FH.PANELS.requirements = (req, state, store) => {
       field("项目", project, "req-project"),
     ]);
   }
-  const title = FH.h("input", { "data-testid": "req-title", value: req.title });
-  const body = FH.h("textarea", { "data-testid": "req-body" }, req.body);
-  const criteria = FH.h("textarea", { "data-testid": "req-criteria" }, req.criteria);
+  // The template fill is the requirement's content; the only choices left in
+  // the default form are the project and, when the project exposes worktrees,
+  // which git worktree the agent should work in. Both persist on change.
   const projectSelect = FH.h("select", { "data-testid": "req-project",
-    onchange: (e) => store.dispatch({ type: "flow/editReq", id: req.id, patch: { projectId: e.target.value } }) },
+    onchange: (e) => store.dispatch({ type: "flow/editReq", id: req.id, patch: { projectId: e.target.value, worktree: null } }) },
     state.domain.projects.map((p) => FH.h("option", { value: p.id }, p.name)));
   projectSelect.value = req.projectId;
-  const patch = () => ({ title: title.value, body: body.value, criteria: criteria.value });
+  const worktrees = state.domain.projects.find((p) => p.id === req.projectId)?.worktrees ?? [];
+  const worktreeSelect = worktrees.length === 0 ? null : FH.h("select", { "data-testid": "req-worktree",
+    onchange: (e) => store.dispatch({ type: "flow/editReq", id: req.id, patch: { worktree: e.target.value } }) },
+    [FH.h("option", { value: "" }, "默认"), ...worktrees.map((w) => FH.h("option", { value: w }, w))]);
+  if (worktreeSelect) worktreeSelect.value = req.worktree ?? "";
   return FH.h("div", { class: "panel", "data-testid": "panel-requirements" }, [
     FH.h("h2", {}, `#${req.seq} ${req.title}（待放行）`),
-    FH.h("div", { class: "form" }, [
-      FH.h("label", {}, "标题"), title,
-      FH.h("label", {}, "正文"), body,
-      FH.h("label", {}, "验收标准"), criteria,
-      FH.h("label", {}, "项目"), projectSelect,
+    FH.h("div", { class: "req-meta" }, [
       field("来源", req.sourceNote, "req-source"),
+      FH.h("label", { class: "meta-item" }, [FH.h("span", { class: "field-label" }, "项目"), projectSelect]),
+      worktreeSelect ? FH.h("label", { class: "meta-item" }, [FH.h("span", { class: "field-label" }, "worktree"), worktreeSelect]) : null,
     ]),
     renderTplArea(req, store),
-    FH.h("div", { class: "row-actions" }, [
+    FH.h("div", { class: "row-actions panel-actions" }, [
       FH.h("button", {
         class: "btn primary", "data-testid": "req-release",
-        onclick: () => {
-          store.dispatch({ type: "flow/editReq", id: req.id, patch: patch() });
-          store.dispatch({ type: "flow/release" });
-        },
+        onclick: () => store.dispatch({ type: "flow/release" }),
       }, "放行"),
     ]),
   ]);

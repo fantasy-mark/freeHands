@@ -121,7 +121,7 @@ The harness is not a code-level caller. It consumes only the URL, the speed para
 // e2e/flows.mjs, flow F3 (gated path)
 await evaluate("FH.externalTrigger({ title, body, criteria, projectId, sourceNote })");
 await assertVisible("panel-requirements");
-await editFields();                              // req-title / req-body / req-criteria, project via req-project select
+await editFields();                              // project + worktree via selects; content goes into the template fields
 await click("req-release");
 await waitFor("stream");                       // round 1 running
 await click("verdict-reject");                 // no reason typed
@@ -168,7 +168,7 @@ All page files are classic scripts attaching to `FH`, loaded by `index.html` in 
 | 8 | `js/seed.js` | Three seed projects and one pre-archived two-round requirement so history (F6) is demonstrable without driving a reject first. |
 | 9 | `js/effects.js` | `createEffectRunner`. Translates effect descriptors into port calls, wires port callbacks back into the store. Owns the live handle registry for abort. |
 | 10 | `js/views/shell.js` | Layout, 4 dots with derived markers, top bar with stage badge, delegates to the active panel. |
-| 11 | `js/views/panel-requirements.js` | 需求 stage: title/body/criteria/source/project, edit form, template area, 放行 (every source parks here). |
+| 11 | `js/views/panel-requirements.js` | 需求 stage: meta toolbar (source, project select, worktree select when the project has worktrees), template area as the content, 放行 (every source parks here). |
 | 12 | `js/views/panel-implementation.js` | 实施 stage: stream, intervention box, abort, change summary. Registers the stream sink on mount. |
 | 13 | `js/views/panel-acceptance.js` | 验收 stage: criteria, check results or 未配置检查, re-run, verdicts, reject-reason error. |
 | 14 | `js/views/panel-summary.js` | 总结 stage: agent body, derived structured fields, 归档 button. |
@@ -440,7 +440,7 @@ Naming: English, dot/panel names match stage keys, dynamic ids embed `seq`. Acti
 | List | `history-detail`, `history-detail-round-<n>`, `history-detail-close` | read-only full record incl. per-round log, checks, opinions, summary |
 | Create | `create-new` | direct manual creation, no dialog; lands parked at 需求 with title 未命名需求 |
 | Interface | `FH.externalTrigger(payload)` | webhook stand-in; payload {title, body, criteria, projectId, sourceNote}, projectId defaults to the first project (F3/F5/F9) |
-| 需求 panel | `panel-requirements`, `req-title`, `req-body`, `req-criteria`, `req-source`, `req-project` | shown fields (story 5); req-project is an editable select at 需求 (persists via flow/editReq on change), read-only span elsewhere |
+| 需求 panel | `panel-requirements`, `req-source`, `req-project`, `req-worktree` | meta toolbar (story 5): `req-project` is an editable select at 需求 (persists via flow/editReq on change, read-only span elsewhere); `req-worktree` renders only when the project's `worktrees` list is non-empty - the stand-in for `git worktree list` until the backend lands. Title/body/criteria live on as read-only projections and queue-edit fields, not in this form |
 | 需求 panel | `prompt-template`, `tpl-field-<KEY>`, `prompt-preview`, `prompt-copy` | pre-implementation template area (F9) |
 | 需求 panel | `req-release` | the single handover gate; every source parks here first (story 8 revised) |
 | 实施 panel | `panel-implementation`, `stream` | output stream `<pre>` (story 23) |
@@ -463,7 +463,7 @@ The harness asserts only through this list, never through internals.
 | F4 | during 实施 `stream`, click `abort` → archived 已中止 → queue advances → `history-item` present | 38-39, 42 |
 | F5 | `verdict-reject` with empty reason shows `reject-reason-error`, no state change | 33 |
 | F6 | open `history-item-1` (seeded 2-round record) → read-only detail shows round logs, acceptance opinions, check results, summary | 11 |
-| F7 | create requirement assigned to 无检查项目 → enter 验收 → `check-unconfigured` visible, verdict still possible | 30, 32 |
+| F7 | create requirement assigned to 无检查项目 (no worktrees) → worktree select hidden → enter 验收 → `check-unconfigured` visible, verdict still possible | 30, 32 |
 | F8 | create second req while flow busy → `queue-edit-<seq>` rename → assert → `queue-delete-<seq>` → gone | 10 |
 
 Harness determinism: all flows run against `?speed=200`; waits are `waitFor(testid, text?)` polling with a timeout backstop, never fixed sleeps (test-behavior-not-implementation posture: assertions read literal DOM text the user would see).

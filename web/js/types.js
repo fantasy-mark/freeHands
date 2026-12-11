@@ -29,13 +29,16 @@
 
 /**
  * @typedef {{id:string, seq:number, title:string, body:string, criteria:string,
- *            source:Source, sourceNote:string, projectId:string,
+ *            source:Source, sourceNote:string, projectId:string, worktree:string|null,
  *            stage:Stage|null, outcome:Outcome|null, rounds:Round[],
  *            summary:{body:string}|null,
  *            createdAt:number, releasedAt:number|null, archivedAt:number|null}} Requirement
  */
 
-/** @typedef {{id:string, name:string, path:string, checks:string[]}} Project */
+/** @typedef {{id:string, name:string, path:string, checks:string[], worktrees:string[]}} Project */
+
+/** Worktrees stand in for `git worktree list` until the backend lands; an
+ * empty list means the project offers no choice and the view hides the select. */
 
 /**
  * Three buckets, not one array: the 队列/当前/历史 tabs and the state machine
