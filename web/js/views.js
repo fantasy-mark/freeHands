@@ -55,33 +55,37 @@ FH.renderShell = (root, store) => {
   const state = store.getState();
   const markers = FH.deriveDotMarkers(state.domain);
 
-  const dots = FH.STAGES.map((stage) =>
+  const steps = FH.STAGES.map((stage, i) =>
     FH.h("button", {
-      class: `dot${state.ui.selectedStage === stage ? " active" : ""}`,
+      class: `step${state.ui.selectedStage === stage ? " active" : ""}`,
       "data-testid": `dot-${stage}`,
       onclick: () => store.dispatch({ type: "ui/selectStage", stage }),
     }, [
-      FH.h("span", { class: "dot-name" }, FH.STAGE_LABELS[stage]),
-      FH.h("span", { class: `dot-marker ${FH.MARKER_CLASSES[markers[stage]]}`, "data-testid": `dot-${stage}-marker` }, markers[stage]),
+      FH.h("span", { class: "step-n" }, String(i + 1)),
+      FH.h("span", { class: "step-name" }, FH.STAGE_LABELS[stage]),
+      FH.h("span", { class: `step-marker ${FH.MARKER_CLASSES[markers[stage]]}`, "data-testid": `dot-${stage}-marker` }, markers[stage]),
+      i < FH.STAGES.length - 1 ? FH.h("span", { class: "step-link" }) : null,
     ]),
   );
 
-  const topbar = FH.h("header", { class: "fh-topbar" }, [
-    FH.h("span", { class: "fh-stage-badge", "data-testid": "stage-badge" }, `当前：${FH.deriveStageBadge(state.domain)}`),
+  const band = FH.h("header", { class: "fh-band" }, [
+    FH.h("div", { class: "fh-brand" }, [
+      "freeHands",
+      FH.h("span", { class: "fh-stage-badge", "data-testid": "stage-badge" }, `当前：${FH.deriveStageBadge(state.domain)}`),
+    ]),
+    FH.h("div", { class: "fh-steps" }, steps),
+  ]);
+
+  const fab = FH.h("div", { class: "fh-fab" }, [
+    FH.h("button", { class: "btn soft", "data-testid": "list-open", onclick: () => store.dispatch({ type: "ui/openList" }) }, "需求列表"),
+    FH.h("button", { class: "btn primary", "data-testid": "create-new", onclick: () => store.dispatch({ type: "flow/create", payload: { title: "未命名需求", body: "", criteria: "", projectId: state.domain.projects[0]?.id } }) }, "新建需求"),
   ]);
 
   const panel = FH.h("div", { class: "fh-panel" }, [FH.renderPanel(state, store)]);
 
   root.replaceChildren(FH.h("div", { class: "fh-app" }, [
-    FH.h("aside", { class: "fh-sidebar" }, [
-      FH.h("div", { class: "fh-brand" }, "freeHands"),
-      FH.h("div", { class: "fh-dots" }, dots),
-      FH.h("div", { class: "fh-rail-actions" }, [
-        FH.h("button", { class: "btn ghost", "data-testid": "list-open", onclick: () => store.dispatch({ type: "ui/openList" }) }, "需求列表"),
-        FH.h("button", { class: "btn primary", "data-testid": "create-new", onclick: () => store.dispatch({ type: "flow/create", payload: { title: "未命名需求", body: "", criteria: "", projectId: state.domain.projects[0]?.id } }) }, "新建需求"),
-      ]),
-    ]),
-    FH.h("div", { class: "fh-main" }, [topbar, panel]),
+    FH.h("div", { class: "fh-main" }, [band, panel]),
+    fab,
     state.ui.listOpen ? FH.renderListOverlay(state, store) : null,
   ]));
 };

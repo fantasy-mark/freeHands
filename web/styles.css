@@ -16,99 +16,90 @@ body {
 }
 
 #app, .fh-app { height: 100vh; }
-.fh-app { display: flex; }
+.fh-app { display: flex; flex-direction: column; }
 
-.fh-sidebar {
-  width: 212px;
-  border-right: 1px solid var(--line);
-  background: #fbfcfe;
-  padding: 22px 0 18px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.fh-brand { font-weight: 700; letter-spacing: 0.5px; font-size: 15px; margin: 0 0 26px; }
-
-.fh-dots { display: flex; flex-direction: column; position: relative; }
-
-/* 流程轴：一条纵线穿过四个阶段圆点 */
-.fh-dots::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 30px;
-  bottom: 30px;
-  width: 2px;
-  margin-left: -1px;
-  background: #e2e8f0;
-}
-
-.dot {
-  position: relative;
-  z-index: 1;
-  width: 60px;
-  height: 60px;
-  margin: 12px auto;
-  border-radius: 50%;
-  border: 3px solid var(--line);
-  background: #fff;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  cursor: pointer;
-  font-family: inherit;
-  transition: border-color 0.15s, box-shadow 0.15s;
-}
-
-/* 侧栏命令列：次要动作幽灵化，主操作全宽常驻底部 */
-.fh-rail-actions {
-  margin-top: auto;
-  padding: 0 18px;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.fh-rail-actions .btn.primary {
-  width: 100%;
-  padding: 10px 14px;
-  font-size: 14px;
-  border-radius: 9px;
-  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.35);
-}
-.fh-rail-actions .btn.ghost {
-  width: 100%;
-  border: none;
-  background: transparent;
-  color: var(--muted);
-}
-.fh-rail-actions .btn.ghost:hover { background: #eef2f7; color: #1e293b; }
-
-.dot.active { border-color: var(--primary); box-shadow: 0 0 0 4px #dbeafe; }
-.dot-name { font-size: 14px; font-weight: 600; }
-.dot-marker { font-size: 10px; color: var(--muted); }
-.marker-running { color: var(--primary); font-weight: 600; }
-.marker-done { color: #16a34a; }
-.marker-rejected { color: var(--danger); font-weight: 600; }
-
-.fh-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-
-.fh-topbar {
+/* 头带：brand 锁排（第二行是当前阶段）+ 横向步进器 */
+.fh-band {
   display: flex;
   align-items: center;
-  padding: 12px 24px;
+  gap: 28px;
+  padding: 14px 28px;
   background: #fff;
   border-bottom: 1px solid var(--line);
 }
 
+.fh-brand {
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  font-size: 15px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.fh-stage-badge { font-weight: 600; font-size: 11.5px; color: var(--muted); }
+
+.fh-steps { flex: 1; display: flex; align-items: center; justify-content: center; gap: 0; }
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  padding: 4px 6px;
+}
+.step-n {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.step.active .step-n { border-color: var(--primary); color: var(--primary); box-shadow: 0 0 0 4px #dbeafe; }
+.step-name { font-size: 13.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.step.active .step-name { color: #1e293b; }
+.step-marker { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+.step.active .step-marker { color: var(--primary); font-weight: 600; }
+.step-link { width: 34px; height: 2px; background: #e2e8f0; margin: 0 4px; }
+
+/* 左侧贴边把手：次要动作与主操作常驻内容左缘垂直居中 */
+.fh-fab {
+  position: fixed;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  background: #fff;
+  padding: 10px;
+  border-radius: 0 12px 12px 0;
+  box-shadow: 4px 0 16px rgba(15, 23, 42, 0.14);
+}
+.fh-fab .btn { border-radius: 8px; white-space: nowrap; }
+.fh-fab .btn.primary { padding: 9px 16px; font-size: 13.5px; box-shadow: 0 2px 6px rgba(37, 99, 235, 0.35); }
+.btn.soft { background: #f1f5f9; border-color: transparent; color: #475569; }
+.btn.soft:hover { background: #e2e8f0; color: #1e293b; }
+
+.fh-main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+
 .fh-stage-badge { font-weight: 600; font-size: 13.5px; color: var(--muted); }
 
-.fh-panel { flex: 1; overflow: auto; padding: 26px 36px; }
+.fh-panel { flex: 1; overflow: auto; padding: 26px 40px; }
 
-.panel, .card { max-width: 780px; }
+.panel, .card { max-width: 880px; margin: 0 auto; }
 .panel h2 { margin-top: 0; font-size: 20px; }
 .panel h3 { margin: 18px 0 8px; }
 

@@ -167,7 +167,7 @@ All page files are classic scripts attaching to `FH`, loaded by `index.html` in 
 | 7 | `js/mocks.js` | `MockImplementer` (scripted step engine, speed divisor, intervention checkpoint, change summary), `MockCheckRunner` (preset per project). The only file a real backend replaces. |
 | 8 | `js/seed.js` | Three seed projects and one pre-archived two-round requirement so history (F6) is demonstrable without driving a reject first. |
 | 9 | `js/effects.js` | `createEffectRunner`. Translates effect descriptors into port calls, wires port callbacks back into the store. Owns the live handle registry for abort. |
-| 10 | `js/views/shell.js` | Layout, 4 dots with derived markers on a flow axis, sidebar command column (需求列表 ghost + 新建需求 primary pinned at the rail bottom), top bar reduced to the stage badge, delegates to the active panel. |
+| 10 | `js/views/shell.js` | Layout, horizontal stepper band (brand lockup with the stage badge as its second line, 4 numbered steps with markers), left-edge floating handle holding 需求列表 and 新建需求, delegates to the active panel. |
 | 11 | `js/views/panel-requirements.js` | 需求 stage: meta toolbar (source, project select, worktree select when the project has worktrees), template area as the content, 放行 (every source parks here). |
 | 12 | `js/views/panel-implementation.js` | 实施 stage: stream, intervention box, abort, change summary. Registers the stream sink on mount. |
 | 13 | `js/views/panel-acceptance.js` | 验收 stage: criteria, check results or 未配置检查, re-run, verdicts, reject-reason error. |
@@ -433,7 +433,7 @@ Naming: English, dot/panel names match stage keys, dynamic ids embed `seq`. Acti
 | Sidebar | `dot-requirements`, `dot-implementation`, `dot-acceptance`, `dot-summary` | the 4 dots (stories 1-3) |
 | Sidebar | `dot-<stage>-marker` | progress marker span inside each dot (story 4) |
 | Top bar | `stage-badge` | current requirement's actual stage label (F1 observability) |
-| Sidebar rail + list overlay | `list-open`, `create-new`, `list-panel` | `list-open` (需求列表 ghost) and `create-new` (新建需求 primary) sit at the rail bottom since the UI redesign; the top bar keeps only the stage badge; `list-panel` is the overlay root |
+| Header band + left handle | `list-open`, `create-new`, `stage-badge`, `list-panel` | the band keeps brand lockup (second line is the `stage-badge` chip) and the 4-step stepper (`dot-*`, `dot-*-marker` testids kept from the dot era); `list-open` (需求列表 soft pill) and `create-new` (新建需求 primary) sit in a fixed handle on the left edge, vertically centered; `list-panel` is the overlay root |
 | List | `tab-queue`, `tab-current`, `tab-history` | the 3 tabs (story 9) |
 | List | `queue-item-<seq>`, `queue-edit-<seq>`, `queue-delete-<seq>` | queued rows, edit/delete (story 10, F8) |
 | List | `history-item-<seq>` | history rows (F6) |
