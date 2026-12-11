@@ -70,7 +70,7 @@ FH.renderShell = (root, store) => {
 
   const band = FH.h("header", { class: "fh-band" }, [
     FH.h("div", { class: "fh-brand" }, [
-      "freeHands",
+      "FreeHands",
       FH.h("span", { class: "fh-stage-badge", "data-testid": "stage-badge" }, `当前：${FH.deriveStageBadge(state.domain)}`),
     ]),
     FH.h("div", { class: "fh-steps" }, steps),
