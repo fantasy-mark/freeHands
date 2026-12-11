@@ -1,6 +1,9 @@
 // E2E flow checks F1-F8 against the real browser over CDP. Each flow starts
 // from a fresh page load, so state is deterministic and seq numbering restarts.
-import { mkdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Browser, makeApi } from "./cdp.mjs";
 
 const BASE = (process.env.FH_BASE || new URL("../web/index.html", import.meta.url).href) + "?speed=400";
@@ -186,7 +189,7 @@ flows.F9 = async () => {
   await api.waitText("stage-badge", "需求");
   await api.waitTrue(() => api.exists("prompt-template"), "template select shown");
   const tplNames = await api.evaluate(`[...document.querySelector('[data-testid="prompt-template"]').options].filter(o => o.value).map(o => o.textContent)`);
-  if (JSON.stringify(tplNames) !== JSON.stringify(["理解项目模块", "功能实现", "重构", "bug修复", "文档撰写", "UI 重新设计"])) throw new Error(`template registry wrong: ${JSON.stringify(tplNames)}`);
+  if (JSON.stringify(tplNames) !== JSON.stringify(["理解项目模块", "功能实现", "重构", "bug修复", "文档撰写", "UI 调整"])) throw new Error(`template registry wrong: ${JSON.stringify(tplNames)}`);
   await pickTemplate("feature");
   await api.waitTrue(() => api.exists("tpl-field-BEHAVIOR"), "feature fields rendered");
   const placeholder = await api.evaluate(`document.querySelector('[data-testid="tpl-field-BEHAVIOR"]').placeholder`);
@@ -220,7 +223,44 @@ flows.F9 = async () => {
   if (redesignPlaceholder !== "排队者一眼看清每条需求卡在哪一阶段，删除可撤") throw new Error(`redesign placeholder missing: ${JSON.stringify(redesignPlaceholder)}`);
 };
 
-const ORDER = ["F2", "F1", "F3", "F5", "F4", "F6", "F7", "F8", "F9"];
+// 本地目录作为项目根目录：添加 git 仓库则探测 worktree 并更新前端；添加普通目录则识别为非 git
+flows.F10 = async () => {
+  if (!BASE.startsWith("http")) { console.log("F10 skipped on file:// (backend API required)"); return; }
+  const parent = mkdtempSync(join(tmpdir(), "fh-repo-"));
+  try {
+    const repo = join(parent, "repo");
+    const wt = join(parent, "wt-x");
+    execSync(`git init "${repo}" && git -C "${repo}" config user.email t@t && git -C "${repo}" config user.name t && type nul > "${join(repo, "f.txt")}" && git -C "${repo}" add f.txt && git -C "${repo}" commit -m init && git -C "${repo}" worktree add "${wt}"`, { shell: "cmd.exe" });
+    const plain = mkdtempSync(join(tmpdir(), "fh-plain-"));
+    await api.click("create-new");
+    await api.waitTrue(() => api.exists("prompt-template"), "panel ready");
+    await pickSelect("req-project", "__add__");
+    await api.type("proj-add-path", repo);
+    await api.click("proj-add-submit");
+    const apiList = await api.evaluate("fetch('/api/projects').then(r => r.json())");
+    const added = apiList.find((p) => p.root === repo);
+    if (!added) throw new Error(`added git project missing: ${JSON.stringify(apiList)}`);
+    if (added.git !== true) throw new Error(`git not detected: ${JSON.stringify(added)}`);
+    if (JSON.stringify(added.worktrees) !== JSON.stringify(["repo", "wt-x"])) throw new Error(`worktrees wrong: ${JSON.stringify(added.worktrees)}`);
+    await api.waitTrue(() => api.evaluate(`document.querySelector('[data-testid="req-project"]').value === ${JSON.stringify(added.id)}`), "new project auto-selected");
+    const wts = await api.evaluate(`[...document.querySelector('[data-testid="req-worktree"]').options].map(o => o.value)`);
+    if (JSON.stringify(wts) !== JSON.stringify(["", "repo", "wt-x"])) throw new Error(`worktree select wrong: ${JSON.stringify(wts)}`);
+    await pickSelect("req-project", "__add__");
+    await api.type("proj-add-path", plain);
+    await api.click("proj-add-submit");
+    const apiList2 = await api.evaluate("fetch('/api/projects').then(r => r.json())");
+    const plain2 = apiList2.find((p) => p.root === plain);
+    if (!plain2 || plain2.git !== false) throw new Error(`plain dir not recognized: ${JSON.stringify(apiList2)}`);
+    await api.waitTrue(() => api.evaluate(`document.querySelector('[data-testid="req-project"]').value === ${JSON.stringify(plain2.id)}`), "plain project auto-selected");
+    if ((await api.exists("req-worktree")) !== false) throw new Error("worktree select shown for non-git project");
+    if ((await api.visible("proj-nongit-badge")) !== true) throw new Error("non-git badge missing");
+    rmSync(plain, { recursive: true, force: true });
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
+  }
+};
+
+const ORDER = ["F2", "F1", "F3", "F5", "F4", "F6", "F7", "F8", "F9", "F10"];
 let failed = 0;
 try {
   browser = await Browser.launch("about:blank");

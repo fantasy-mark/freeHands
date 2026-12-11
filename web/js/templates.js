@@ -62,7 +62,7 @@ FH.TEMPLATES = [
   },
   {
     id: "redesign",
-    name: "UI 重新设计",
+    name: "UI 调整",
     fields: [
       { key: "SURFACE", label: "要重新设计的界面与现状问题", placeholder: "队列列表面板，条目信息层级不清，删除没有确认", multiline: true },
       { key: "GOAL", label: "体验目标", placeholder: "排队者一眼看清每条需求卡在哪一阶段，删除可撤", multiline: true },
