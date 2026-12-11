@@ -12,30 +12,32 @@ let api;
 async function freshPage() {
   await browser.send("Page.enable");
   await browser.send("Page.navigate", { url: BASE });
-  await api.waitTrue(() => api.exists("create-open"), "app mounted");
+  await api.waitTrue(() => api.exists("list-open"), "app mounted");
   browser.consoleErrors.length = 0;
 }
 
 async function createManual(api, { title, projectId, release = true }) {
-  await api.click("create-open");
-  await api.type("create-title", title);
-  await api.type("create-body", `${title}的正文`);
-  await api.type("create-criteria", `${title}的验收标准`);
-  if (projectId) await api.type("create-project", projectId);
-  await api.click("create-submit");
-  if (release) {
-    await api.waitTrue(() => api.visible("req-release"), "release gate shown");
-    await api.click("req-release");
-  }
+  await api.click("create-new");
+  if (projectId) await api.evaluate(`(() => { const el = document.querySelector('[data-testid="req-project"]'); el.value = ${JSON.stringify(projectId)}; el.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  if (title) await api.type("req-title", title);
+  if (release) await api.click("req-release");
 }
+
+const externalTrigger = (payload) =>
+  api.evaluate(`FH.externalTrigger(${JSON.stringify(payload)})`);
 
 const flows = {};
 
-// 主流程：手动创建 → 停在需求阶段（模版区可见）→ 放行 → 输出流 → 干预 → 检查 → 通过 → 总结 → 归档 → 队列推进
+// 主流程：手动创建（直达，无弹窗）→ 模版填写 → 放行 → 输出流 → 干预 → 检查 → 通过 → 总结 → 归档 → 队列推进
 flows.F2 = async () => {
-  await createManual(api, { title: "登录页空密码校验", release: false });
+  await api.click("create-new");
   await api.waitText("stage-badge", "需求");
   await api.waitTrue(() => api.exists("prompt-template"), "template area reachable for manual req");
+  if (await api.exists("create-panel")) throw new Error("create overlay still rendered");
+  if (await api.exists("create-open")) throw new Error("old create-open button still rendered");
+  const projects = await api.evaluate(`[...document.querySelector('[data-testid="req-project"]').options].map(o => o.textContent)`);
+  if (JSON.stringify(projects) !== JSON.stringify(["示例 Web", "无检查项目", "易碎库"])) throw new Error(`req-project options wrong: ${JSON.stringify(projects)}`);
+  await api.type("req-title", "登录页空密码校验");
   await api.click("req-release");
   await api.waitText("stage-badge", "实施");
   await api.waitTrue(() => api.visible("panel-implementation"), "implementation panel shown");
@@ -47,7 +49,7 @@ flows.F2 = async () => {
   await api.waitText("stream", "自检完成");
   await api.waitTrue(() => api.visible("panel-acceptance"), "auto-followed to acceptance");
   await api.waitText("check-results", "通过");
-  await createManual(api, { title: "排队需求B", release: false });
+  await createManual(api, { release: false });
   await api.click("verdict-pass");
   await api.waitText("summary-body", "共 1 轮");
   await api.waitText("summary-rounds", "1");
@@ -75,8 +77,8 @@ flows.F1 = async () => {
 
 // 触发需求停在需求阶段 → 编辑 → 放行 → 打回循环 → 归档 → 历史双轮完整
 flows.F3 = async () => {
-  await api.click("create-open");
-  await api.click("mock-external-trigger");
+  if (await api.exists("mock-external-trigger")) throw new Error("mock trigger button still rendered");
+  await externalTrigger({ title: "监控告警：接口错误率超阈值", body: "来自 webhook 的告警负载，请排查并修复。", criteria: "错误率回到阈值以下，补充回归用例。", projectId: "proj-web", sourceNote: "webhook:monitoring" });
   await api.waitText("stage-badge", "需求");
   await api.waitTrue(() => api.visible("req-release"), "release gate shown");
   await api.type("req-title", "外部需求（已补全）");
@@ -103,8 +105,7 @@ flows.F3 = async () => {
 
 // 打回必填原因（Readme 点检项）
 flows.F5 = async () => {
-  await api.click("create-open");
-  await api.click("mock-external-trigger");
+  await externalTrigger({ title: "监控告警：接口错误率超阈值", body: "来自 webhook 的告警负载，请排查并修复。", criteria: "错误率回到阈值以下，补充回归用例。", projectId: "proj-web", sourceNote: "webhook:monitoring" });
   await api.waitText("stage-badge", "需求");
   await api.click("req-release");
   await api.waitText("check-results", "通过");
@@ -153,9 +154,9 @@ flows.F7 = async () => {
 flows.F8 = async () => {
   await createManual(api, { title: "占用流程的需求" });
   await api.waitText("stage-badge", "实施");
-  await createManual(api, { title: "排队需求B", release: false });
+  await createManual(api, { release: false });
   await api.click("list-open");
-  await api.waitText("queue-item-3", "排队需求B");
+  await api.waitText("queue-item-3", "未命名需求");
   await api.click("queue-edit-3");
   await api.type("queue-edit-title", "排队需求B（改）");
   await api.click("queue-save-3");
@@ -169,8 +170,7 @@ flows.F8 = async () => {
 
 // 实施前指导模版：选择 → 预填拼装 → 编辑联动 → 复制 → 切换换栏位
 flows.F9 = async () => {
-  await api.click("create-open");
-  await api.click("mock-external-trigger");
+  await externalTrigger({ title: "监控告警：接口错误率超阈值", body: "来自 webhook 的告警负载，请排查并修复。", criteria: "错误率回到阈值以下，补充回归用例。", projectId: "proj-web", sourceNote: "webhook:monitoring" });
   await api.waitText("stage-badge", "需求");
   await api.waitTrue(() => api.exists("prompt-template"), "template select shown");
   const pick = (id) => api.evaluate(`(() => { const el = document.querySelector('[data-testid="prompt-template"]'); el.value = ${JSON.stringify(id)}; el.dispatchEvent(new Event("change", { bubbles: true })); })()`);
