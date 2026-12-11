@@ -6,9 +6,7 @@ FH._lastRound = (req) => req.rounds[req.rounds.length - 1];
 FH._roundMatches = (req, roundId) => FH._lastRound(req).id === roundId;
 
 FH._applyPatch = (req, action) => {
-  req.title = action.patch.title;
-  req.body = action.patch.body;
-  req.criteria = action.patch.criteria;
+  for (const [key, value] of Object.entries(action.patch)) req[key] = value;
 };
 
 FH._openRound = (req, now, resumedFrom) => {
@@ -321,7 +319,7 @@ FH.buildSeedState = (now = Date.now) => {
       ],
       nextSeq: 2,
     },
-    ui: { selectedStage: "requirements", listOpen: false, listTab: "queue", openHistoryId: null, createOpen: false, editingQueueId: null },
+    ui: { selectedStage: "requirements", listOpen: false, listTab: "queue", openHistoryId: null, editingQueueId: null },
     version: 0,
     streamVersion: 0,
   };
@@ -398,8 +396,6 @@ FH._reduceUi = (ui, action) => {
     case "ui/closeList": return { ...ui, listOpen: false, openHistoryId: null };
     case "ui/setListTab": return { ...ui, listTab: action.tab, openHistoryId: null };
     case "ui/openHistory": return { ...ui, openHistoryId: action.id };
-    case "ui/openCreate": return { ...ui, createOpen: true };
-    case "ui/closeCreate": return { ...ui, createOpen: false };
     case "ui/editQueue": return { ...ui, editingQueueId: action.id };
     default: throw new Error(`unknown ui action ${action.type}`);
   }

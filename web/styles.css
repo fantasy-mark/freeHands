@@ -100,7 +100,7 @@ body {
 .btn:disabled { opacity: 0.45; cursor: default; }
 
 .form { display: flex; flex-direction: column; gap: 8px; max-width: 640px; }
-.form input, .form textarea, .row-actions input, .verdict input, .edit-form input, .edit-form textarea {
+.form input, .form textarea, .form select, .row-actions input, .verdict input, .edit-form input, .edit-form textarea {
   padding: 7px 10px;
   border: 1px solid var(--line);
   border-radius: 6px;

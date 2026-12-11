@@ -8,3 +8,11 @@ const mocks = {
 };
 FH.createEffectRunner(store, mocks);
 FH.mount(document.getElementById("app"), store);
+
+// The webhook stand-in: external systems create requirements through this
+// interface; the requirement parks at 需求 for human review. The planned LLM
+// template auto-fill hooks in between trigger and review, with no UI change.
+FH.externalTrigger = (payload) => {
+  const fallbackProject = store.getState().domain.projects[0]?.id;
+  store.dispatch({ type: "flow/simulateExternal", payload: { projectId: fallbackProject, ...payload } });
+};

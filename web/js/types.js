@@ -46,7 +46,7 @@
 
 /** @typedef {{selectedStage:"requirements"|"implementation"|"acceptance"|"summary",
  *            listOpen:boolean, listTab:"queue"|"current"|"history",
- *            openHistoryId:string|null, createOpen:boolean, editingQueueId:string|null}} UiState */
+ *            openHistoryId:string|null, editingQueueId:string|null}} UiState */
 
 /** @typedef {{domain:DomainState, ui:UiState, version:number, streamVersion:number}} AppState */
 

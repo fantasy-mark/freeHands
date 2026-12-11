@@ -119,9 +119,9 @@ The harness is not a code-level caller. It consumes only the URL, the speed para
 
 ```js
 // e2e/flows.mjs, flow F3 (gated path)
-await click("mock-external-trigger");
+await evaluate("FH.externalTrigger({ title, body, criteria, projectId, sourceNote })");
 await assertVisible("panel-requirements");
-await click("req-edit"); await editFields(); await click("req-save");
+await editFields();                              // req-title / req-body / req-criteria, project via req-project select
 await click("req-release");
 await waitFor("stream");                       // round 1 running
 await click("verdict-reject");                 // no reason typed
@@ -275,7 +275,7 @@ Call chains stay flat by rule: view → dispatch → reducer, and view → state
  * @property {boolean} listOpen
  * @property {"queue"|"current"|"history"} listTab
  * @property {string|null} openHistoryId     // seq of the history entry open read-only, else null
- * @property {boolean} createOpen
+ * @property {string|null} editingQueueId    // queue row in edit mode, else null
  */
 
 /** @typedef {{domain: DomainState, ui: UiState}} AppState */
@@ -438,10 +438,11 @@ Naming: English, dot/panel names match stage keys, dynamic ids embed `seq`. Acti
 | List | `queue-item-<seq>`, `queue-edit-<seq>`, `queue-delete-<seq>` | queued rows, edit/delete (story 10, F8) |
 | List | `history-item-<seq>` | history rows (F6) |
 | List | `history-detail`, `history-detail-round-<n>`, `history-detail-close` | read-only full record incl. per-round log, checks, opinions, summary |
-| Create | `create-open`, `create-panel`, `create-title`, `create-body`, `create-criteria`, `create-project`, `create-submit` | manual creation (parks at 需求, then 放行) |
-| Create | `mock-external-trigger` | webhook stand-in (F3) |
-| 需求 panel | `panel-requirements`, `req-title`, `req-body`, `req-criteria`, `req-source`, `req-project` | shown fields (story 5) |
-| 需求 panel | `req-edit`, `req-save`, `req-release` | edit + gate (stories 6-7; release absent for manual) |
+| Create | `create-new` | direct manual creation, no dialog; lands parked at 需求 with title 未命名需求 |
+| Interface | `FH.externalTrigger(payload)` | webhook stand-in; payload {title, body, criteria, projectId, sourceNote}, projectId defaults to the first project (F3/F5/F9) |
+| 需求 panel | `panel-requirements`, `req-title`, `req-body`, `req-criteria`, `req-source`, `req-project` | shown fields (story 5); req-project is an editable select at 需求 (persists via flow/editReq on change), read-only span elsewhere |
+| 需求 panel | `prompt-template`, `tpl-field-<KEY>`, `prompt-preview`, `prompt-copy` | pre-implementation template area (F9) |
+| 需求 panel | `req-release` | the single handover gate; every source parks here first (story 8 revised) |
 | 实施 panel | `panel-implementation`, `stream` | output stream `<pre>` (story 23) |
 | 实施 panel | `intervene-input`, `intervene-send` | intervention (stories 24-25) |
 | 实施 panel | `abort`, `change-summary`, `round-branch` | abort, files+diff stats, branch name (stories 26, 38, 21-22) |
@@ -457,8 +458,8 @@ The harness asserts only through this list, never through internals.
 | Flow | Steps (harness view) | Stories |
 |---|---|---|
 | F1 | click each dot; assert the matching `panel-*` appears, `stage-badge` and markers unchanged | 1-4 |
-| F2 | `create-submit` (manual, flow idle) → parks at 需求 (`stage-badge`, template area reachable) → `req-release` → `stream` lines appear → send intervention, assert 人工 line in stream → `change-summary` appears → auto `check-results` on entering 验收 → `verdict-pass` → `summary-body` + derived fields → `archive` → second manual req (queued first) parks at 需求 → `req-release` → 实施 | 8 revised, 23-26, 29, 32, 40-43 |
-| F3 | `mock-external-trigger` → waits at 需求 → edit → `req-release` → round 1 → `verdict-reject` without reason blocked (`reject-reason-error`) → with reason → `round-branch` = `onebyone/<seq>/2`, resume line contains reason → pass → summary → archive → history shows both rounds | 6, 7, 21-22, 33, 35-36 |
+| F2 | `create-new` (manual, flow idle, no dialog) → parks at 需求 (`stage-badge`, template area reachable, no create overlay, `req-project` is a select) → `req-release` → `stream` lines appear → send intervention, assert 人工 line in stream → `change-summary` appears → auto `check-results` on entering 验收 → `verdict-pass` → `summary-body` + derived fields → `archive` → second manual req (queued first) parks at 需求 → `req-release` → 实施 | 8 revised, 23-26, 29, 32, 40-43 |
+| F3 | `FH.externalTrigger(payload)` → waits at 需求 → edit → `req-release` → round 1 → `verdict-reject` without reason blocked (`reject-reason-error`) → with reason → `round-branch` = `onebyone/<seq>/2`, resume line contains reason → pass → summary → archive → history shows both rounds | 6, 7, 21-22, 33, 35-36 |
 | F4 | during 实施 `stream`, click `abort` → archived 已中止 → queue advances → `history-item` present | 38-39, 42 |
 | F5 | `verdict-reject` with empty reason shows `reject-reason-error`, no state change | 33 |
 | F6 | open `history-item-1` (seeded 2-round record) → read-only detail shows round logs, acceptance opinions, check results, summary | 11 |

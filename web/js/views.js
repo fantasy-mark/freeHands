@@ -70,7 +70,7 @@ FH.renderShell = (root, store) => {
     FH.h("span", { class: "fh-stage-badge", "data-testid": "stage-badge" }, `当前：${FH.deriveStageBadge(state.domain)}`),
     FH.h("div", { class: "fh-topbar-actions" }, [
       FH.h("button", { class: "btn", "data-testid": "list-open", onclick: () => store.dispatch({ type: "ui/openList" }) }, "需求列表"),
-      FH.h("button", { class: "btn primary", "data-testid": "create-open", onclick: () => store.dispatch({ type: "ui/openCreate" }) }, "新建需求"),
+      FH.h("button", { class: "btn primary", "data-testid": "create-new", onclick: () => store.dispatch({ type: "flow/create", payload: { title: "未命名需求", body: "", criteria: "", projectId: state.domain.projects[0]?.id } }) }, "新建需求"),
     ]),
   ]);
 
@@ -83,7 +83,6 @@ FH.renderShell = (root, store) => {
     ]),
     FH.h("div", { class: "fh-main" }, [topbar, panel]),
     state.ui.listOpen ? FH.renderListOverlay(state, store) : null,
-    state.ui.createOpen ? FH.renderCreateOverlay(state, store) : null,
   ]));
 };
 
@@ -212,42 +211,5 @@ FH.renderAcceptanceRecord = (acc) => {
   return FH.h("div", { class: "muted" }, [
     `检查：${lines.join("；")}`,
     FH.h("div", {}, `裁决：${acc.verdict === "pass" ? "通过" : "打回"}${acc.verdictNote ? `（${acc.verdictNote}）` : ""}`),
-  ]);
-};
-
-FH.renderCreateOverlay = (state, store) => {
-  const title = FH.h("input", { "data-testid": "create-title", placeholder: "标题" });
-  const body = FH.h("textarea", { "data-testid": "create-body", placeholder: "正文" });
-  const criteria = FH.h("textarea", { "data-testid": "create-criteria", placeholder: "验收标准" });
-  const project = FH.h("select", { "data-testid": "create-project" },
-    state.domain.projects.map((p) => FH.h("option", { value: p.id }, p.name)));
-  return FH.h("div", { class: "overlay", "data-testid": "create-panel" }, [
-    FH.h("div", { class: "overlay-head" }, [
-      FH.h("span", { class: "overlay-title" }, "新建需求"),
-      FH.h("button", { class: "btn", "data-testid": "create-close", onclick: () => store.dispatch({ type: "ui/closeCreate" }) }, "关闭"),
-    ]),
-    FH.h("div", { class: "form" }, [
-      title, body, criteria, project,
-      FH.h("div", { class: "row-actions" }, [
-        FH.h("button", {
-          class: "btn primary", "data-testid": "create-submit",
-          onclick: () => {
-            if (!title.value.trim()) return;
-            store.dispatch({ type: "flow/create", payload: { title: title.value, body: body.value, criteria: criteria.value, projectId: project.value } });
-            store.dispatch({ type: "ui/closeCreate" });
-          },
-        }, "创建（停在需求阶段待放行）"),
-        FH.h("button", {
-          class: "btn", "data-testid": "mock-external-trigger",
-          onclick: () => {
-            store.dispatch({
-              type: "flow/simulateExternal",
-              payload: { title: "监控告警：接口错误率超阈值", body: "来自 webhook 的告警负载，请排查并修复。", criteria: "错误率回到阈值以下，补充回归用例。", projectId: "proj-web", sourceNote: "webhook:monitoring" },
-            });
-            store.dispatch({ type: "ui/closeCreate" });
-          },
-        }, "模拟外部触发"),
-      ]),
-    ]),
   ]);
 };

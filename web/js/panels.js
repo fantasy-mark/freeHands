@@ -100,6 +100,10 @@ FH.PANELS.requirements = (req, state, store) => {
   const title = FH.h("input", { "data-testid": "req-title", value: req.title });
   const body = FH.h("textarea", { "data-testid": "req-body" }, req.body);
   const criteria = FH.h("textarea", { "data-testid": "req-criteria" }, req.criteria);
+  const projectSelect = FH.h("select", { "data-testid": "req-project",
+    onchange: (e) => store.dispatch({ type: "flow/editReq", id: req.id, patch: { projectId: e.target.value } }) },
+    state.domain.projects.map((p) => FH.h("option", { value: p.id }, p.name)));
+  projectSelect.value = req.projectId;
   const patch = () => ({ title: title.value, body: body.value, criteria: criteria.value });
   return FH.h("div", { class: "panel", "data-testid": "panel-requirements" }, [
     FH.h("h2", {}, `#${req.seq} ${req.title}（待放行）`),
@@ -107,8 +111,8 @@ FH.PANELS.requirements = (req, state, store) => {
       FH.h("label", {}, "标题"), title,
       FH.h("label", {}, "正文"), body,
       FH.h("label", {}, "验收标准"), criteria,
+      FH.h("label", {}, "项目"), projectSelect,
       field("来源", req.sourceNote, "req-source"),
-      field("项目", project, "req-project"),
     ]),
     renderTplArea(req, store),
     FH.h("div", { class: "row-actions" }, [
