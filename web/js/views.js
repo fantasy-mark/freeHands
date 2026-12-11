@@ -68,10 +68,6 @@ FH.renderShell = (root, store) => {
 
   const topbar = FH.h("header", { class: "fh-topbar" }, [
     FH.h("span", { class: "fh-stage-badge", "data-testid": "stage-badge" }, `当前：${FH.deriveStageBadge(state.domain)}`),
-    FH.h("div", { class: "fh-topbar-actions" }, [
-      FH.h("button", { class: "btn", "data-testid": "list-open", onclick: () => store.dispatch({ type: "ui/openList" }) }, "需求列表"),
-      FH.h("button", { class: "btn primary", "data-testid": "create-new", onclick: () => store.dispatch({ type: "flow/create", payload: { title: "未命名需求", body: "", criteria: "", projectId: state.domain.projects[0]?.id } }) }, "新建需求"),
-    ]),
   ]);
 
   const panel = FH.h("div", { class: "fh-panel" }, [FH.renderPanel(state, store)]);
@@ -80,6 +76,10 @@ FH.renderShell = (root, store) => {
     FH.h("aside", { class: "fh-sidebar" }, [
       FH.h("div", { class: "fh-brand" }, "freeHands"),
       FH.h("div", { class: "fh-dots" }, dots),
+      FH.h("div", { class: "fh-rail-actions" }, [
+        FH.h("button", { class: "btn ghost", "data-testid": "list-open", onclick: () => store.dispatch({ type: "ui/openList" }) }, "需求列表"),
+        FH.h("button", { class: "btn primary", "data-testid": "create-new", onclick: () => store.dispatch({ type: "flow/create", payload: { title: "未命名需求", body: "", criteria: "", projectId: state.domain.projects[0]?.id } }) }, "新建需求"),
+      ]),
     ]),
     FH.h("div", { class: "fh-main" }, [topbar, panel]),
     state.ui.listOpen ? FH.renderListOverlay(state, store) : null,
