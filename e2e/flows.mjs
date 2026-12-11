@@ -16,28 +16,38 @@ async function freshPage() {
   browser.consoleErrors.length = 0;
 }
 
-async function createManual(api, { title, projectId, release = true }) {
+async function createManual(api, { projectId, release = true }) {
   await api.click("create-new");
   if (projectId) await api.evaluate(`(() => { const el = document.querySelector('[data-testid="req-project"]'); el.value = ${JSON.stringify(projectId)}; el.dispatchEvent(new Event("change", { bubbles: true })); })()`);
-  if (title) await api.type("req-title", title);
   if (release) await api.click("req-release");
 }
 
 const externalTrigger = (payload) =>
   api.evaluate(`FH.externalTrigger(${JSON.stringify(payload)})`);
 
+const pickSelect = (testid, value) =>
+  api.evaluate(`(() => { const el = document.querySelector('[data-testid="${testid}"]'); el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+
+const pickTemplate = (id) => pickSelect("prompt-template", id);
+
 const flows = {};
 
-// 主流程：手动创建（直达，无弹窗）→ 模版填写 → 放行 → 输出流 → 干预 → 检查 → 通过 → 总结 → 归档 → 队列推进
+// 主流程：手动创建（直达，无弹窗）→ 选项目/worktree + 模版填写 → 放行 → 输出流 → 干预 → 检查 → 通过 → 总结 → 归档 → 队列推进
 flows.F2 = async () => {
   await api.click("create-new");
   await api.waitText("stage-badge", "需求");
   await api.waitTrue(() => api.exists("prompt-template"), "template area reachable for manual req");
   if (await api.exists("create-panel")) throw new Error("create overlay still rendered");
   if (await api.exists("create-open")) throw new Error("old create-open button still rendered");
+  if (await api.exists("req-title") || await api.exists("req-body") || await api.exists("req-criteria")) throw new Error("redundant title/body/criteria fields still rendered");
   const projects = await api.evaluate(`[...document.querySelector('[data-testid="req-project"]').options].map(o => o.textContent)`);
   if (JSON.stringify(projects) !== JSON.stringify(["示例 Web", "无检查项目", "易碎库"])) throw new Error(`req-project options wrong: ${JSON.stringify(projects)}`);
-  await api.type("req-title", "登录页空密码校验");
+  const worktrees = await api.evaluate(`[...document.querySelector('[data-testid="req-worktree"]').options].map(o => o.value)`);
+  if (JSON.stringify(worktrees) !== JSON.stringify(["", "main", "wt-login"])) throw new Error(`req-worktree options wrong: ${JSON.stringify(worktrees)}`);
+  await pickSelect("req-worktree", "wt-login");
+  await pickTemplate("tdd");
+  await api.waitTrue(() => api.exists("tpl-field-USER_TARGET"), "template fields rendered");
+  if ((await api.evaluate(`document.querySelector('[data-testid="req-worktree"]').value`)) !== "wt-login") throw new Error("worktree selection lost on rerender");
   await api.click("req-release");
   await api.waitText("stage-badge", "实施");
   await api.waitTrue(() => api.visible("panel-implementation"), "implementation panel shown");
@@ -62,7 +72,7 @@ flows.F2 = async () => {
 
 // 圆点只切换查看，不改当前阶段（stories 1-4）
 flows.F1 = async () => {
-  await createManual(api, { title: "圆点点检需求" });
+  await createManual(api, {});
   await api.waitText("stage-badge", "实施");
   await api.click("dot-acceptance");
   await api.waitTrue(() => api.visible("panel-acceptance"), "acceptance panel while viewing");
@@ -81,7 +91,6 @@ flows.F3 = async () => {
   await externalTrigger({ title: "监控告警：接口错误率超阈值", body: "来自 webhook 的告警负载，请排查并修复。", criteria: "错误率回到阈值以下，补充回归用例。", projectId: "proj-web", sourceNote: "webhook:monitoring" });
   await api.waitText("stage-badge", "需求");
   await api.waitTrue(() => api.visible("req-release"), "release gate shown");
-  await api.type("req-title", "外部需求（已补全）");
   await api.click("req-release");
   await api.waitText("stage-badge", "实施");
   await api.waitText("round-branch", "onebyone/2/1");
@@ -116,7 +125,7 @@ flows.F5 = async () => {
 
 // 实施中中止 → 归档已中止 → 队列不回填 → 历史可查
 flows.F4 = async () => {
-  await createManual(api, { title: "中止点检需求" });
+  await createManual(api, {});
   await api.waitText("stream", "开始实施");
   await api.click("abort");
   await api.waitText("stage-badge", "空闲");
@@ -141,7 +150,10 @@ flows.F6 = async () => {
 
 // 未配置检查的项目显示"未配置检查"且仍可裁决（story 30）
 flows.F7 = async () => {
-  await createManual(api, { title: "无检查项目需求", projectId: "proj-none" });
+  await api.click("create-new");
+  await pickSelect("req-project", "proj-none");
+  if (await api.exists("req-worktree")) throw new Error("worktree select shown for project without worktrees");
+  await api.click("req-release");
   await api.waitText("check-unconfigured", "未配置检查");
   await api.click("verdict-pass");
   await api.waitText("summary-checks", "未配置检查");
@@ -152,7 +164,7 @@ flows.F7 = async () => {
 
 // 排队中需求可编辑、可删除（story 10）
 flows.F8 = async () => {
-  await createManual(api, { title: "占用流程的需求" });
+  await createManual(api, {});
   await api.waitText("stage-badge", "实施");
   await createManual(api, { release: false });
   await api.click("list-open");
@@ -173,8 +185,7 @@ flows.F9 = async () => {
   await externalTrigger({ title: "监控告警：接口错误率超阈值", body: "来自 webhook 的告警负载，请排查并修复。", criteria: "错误率回到阈值以下，补充回归用例。", projectId: "proj-web", sourceNote: "webhook:monitoring" });
   await api.waitText("stage-badge", "需求");
   await api.waitTrue(() => api.exists("prompt-template"), "template select shown");
-  const pick = (id) => api.evaluate(`(() => { const el = document.querySelector('[data-testid="prompt-template"]'); el.value = ${JSON.stringify(id)}; el.dispatchEvent(new Event("change", { bubbles: true })); })()`);
-  await pick("tdd");
+  await pickTemplate("tdd");
   await api.waitTrue(() => api.exists("tpl-field-USER_TARGET"), "tdd fields rendered");
   const preview = await api.waitText("prompt-preview", "使用 tdd 技能帮我");
   if (!preview.includes("登录页提交空密码")) throw new Error("prefill not assembled into preview");
@@ -193,7 +204,7 @@ flows.F9 = async () => {
     console.log(`F9 clipboard check skipped: ${err.message}`);
   }
   if (!clipChecked) await api.click("prompt-copy");
-  await pick("attack-premise");
+  await pickTemplate("attack-premise");
   await api.waitText("prompt-preview", "前提");
   if ((await api.exists("tpl-field-PREMISE")) !== true) throw new Error("switched template fields missing");
   if ((await api.exists("tpl-field-USER_TARGET")) !== false) throw new Error("old template fields linger");
