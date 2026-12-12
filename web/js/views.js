@@ -31,8 +31,40 @@ FH.STAGES = ["requirements", "implementation", "acceptance", "summary"];
 FH.STAGE_LABELS = { requirements: "需求", implementation: "实施", acceptance: "验收", summary: "总结" };
 FH.MARKER_CLASSES = { "未开始": "marker-idle", "进行中": "marker-running", "已完成": "marker-done", "被打回": "marker-rejected" };
 
+// 行内 SVG 图标：两个入口共用，不改 DOM 结构只加视觉。
+FH._svg = (body) =>
+  `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+FH._ICONS = {
+  list: FH._svg('<path d="M7.5 5h9M7.5 10h9M7.5 15h9"/><path d="M3.5 5h.01M3.5 10h.01M3.5 15h.01"/>'),
+  plus: FH._svg('<path d="M10 4v12M4 10h12"/>'),
+  arrow: FH._svg('<path d="M4 10h11M10.5 5l4.5 5-4.5 5"/>'),
+};
+FH.icon = (name) => {
+  const span = FH.h("span", { class: "ic", "aria-hidden": "true" });
+  span.innerHTML = FH._ICONS[name];
+  return span;
+};
+
+// 轻提示：动作改了状态却没在点击处留下痕迹时，用它交代结果。
+let _toastBox = null;
+FH._toast = (text) => {
+  if (!_toastBox) {
+    _toastBox = FH.h("div", { class: "fh-toasts", role: "status", "aria-live": "polite" });
+    document.body.append(_toastBox);
+  }
+  const el = FH.h("div", { class: "fh-toast" }, text);
+  _toastBox.append(el);
+  setTimeout(() => {
+    el.classList.add("out");
+    setTimeout(() => el.remove(), 220);
+  }, 2600);
+};
+
 FH.mount = (root, store) => {
   let prevStageKey = null;
+  let prevQueueLen = store.getState().domain.queue.length;
+  let prevCurrentId = store.getState().domain.current?.id ?? null;
+  let prevCurrentStage = store.getState().domain.current?.stage ?? null;
 
   store.subscribe(() => {
     const state = store.getState();
@@ -46,6 +78,21 @@ FH.mount = (root, store) => {
         store.dispatch({ type: "ui/selectStage", stage: req.stage });
       }
     }
+    // 轻提示：新建需求后队列长度变化，放行后阶段从需求变成实施
+    const qLen = state.domain.queue.length;
+    if (qLen > prevQueueLen) {
+      const n = state.domain.nextSeq - 1;
+      const landed = state.domain.current && state.domain.current.seq === n;
+      FH._toast(landed ? `已新建 #${n}，已进入需求阶段` : `已新建 #${n}，已加入队列（当前需求进行中）`);
+    }
+    prevQueueLen = qLen;
+    if (req && prevCurrentId === req.id && prevCurrentStage === "requirements" && req.stage === "implementation") {
+      const round = req.rounds[req.rounds.length - 1];
+      FH._toast(`已放行 #${req.seq}，agent 在 ${round.branch} 上开始实施`);
+    }
+    if (req) { prevCurrentId = req.id; prevCurrentStage = req.stage; }
+    else { prevCurrentId = null; prevCurrentStage = null; }
+
     FH.renderShell(root, store);
   });
   FH.renderShell(root, store);
@@ -77,8 +124,14 @@ FH.renderShell = (root, store) => {
   ]);
 
   const fab = FH.h("div", { class: "fh-fab" }, [
-    FH.h("button", { class: "btn soft", "data-testid": "list-open", onclick: () => store.dispatch({ type: "ui/openList" }) }, "需求列表"),
-    FH.h("button", { class: "btn primary", "data-testid": "create-new", onclick: () => store.dispatch({ type: "flow/create", payload: { title: "未命名需求", body: "", criteria: "", projectId: state.domain.projects[0]?.id } }) }, "新建需求"),
+    FH.h("button", { class: "btn soft", "data-testid": "list-open", onclick: () => store.dispatch({ type: "ui/openList" }) }, [
+      FH.icon("list"),
+      FH.h("span", { class: "fab-label" }, "需求列表"),
+    ]),
+    FH.h("button", { class: "btn primary", "data-testid": "create-new", onclick: () => store.dispatch({ type: "flow/create", payload: { title: "未命名需求", body: "", criteria: "", projectId: state.domain.projects[0]?.id } }) }, [
+      FH.icon("plus"),
+      FH.h("span", { class: "fab-label" }, "新建需求"),
+    ]),
   ]);
 
   const panel = FH.h("div", { class: "fh-panel" }, [FH.renderPanel(state, store)]);
@@ -88,6 +141,20 @@ FH.renderShell = (root, store) => {
     fab,
     state.ui.listOpen ? FH.renderListOverlay(state, store) : null,
   ]));
+  FH._decorateFab(root, state);
+};
+
+// 队列计数徽标：数字从 store 来，渲染后贴在列表按钮上。
+FH._decorateFab = (root, state) => {
+  const listBtn = root.querySelector('[data-testid="list-open"]');
+  if (!listBtn) return;
+  // 清除旧徽标，避免重复渲染时叠加
+  const old = listBtn.querySelector(".fab-badge");
+  if (old) old.remove();
+  const n = state.domain.queue.length;
+  if (n > 0) {
+    listBtn.append(FH.h("span", { class: "fab-badge", "data-testid": "list-count" }, String(n)));
+  }
 };
 
 FH.renderListOverlay = (state, store) => {

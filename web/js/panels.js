@@ -148,11 +148,21 @@ FH.PANELS.requirements = (req, state, store) => {
     addForm,
     addMessage,
     renderTplArea(req, store),
-    FH.h("div", { class: "row-actions panel-actions" }, [
-      FH.h("button", {
-        class: "btn primary", "data-testid": "req-release",
-        onclick: () => store.dispatch({ type: "flow/release" }),
-      }, "放行"),
+    FH.h("div", { class: "release-row" }, [
+      FH.h("div", { class: "release-inner" }, [
+        FH.h("p", { class: "release-hint" }, [
+          "放行后 agent 在分支 ",
+          FH.h("code", {}, `onebyone/${req.seq}/${req.rounds.length + 1}`),
+          " 上实施；实施中可随时中止。",
+        ]),
+        FH.h("button", {
+          class: "btn btn-release", "data-testid": "req-release",
+          onclick: () => store.dispatch({ type: "flow/release" }),
+        }, [
+          FH.icon("arrow"),
+          FH.h("span", {}, "放行"),
+        ]),
+      ]),
     ]),
   ]);
 };
