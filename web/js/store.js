@@ -285,55 +285,13 @@ FH.deriveSummaryFields = (req) => {
 };
 
 FH.buildSeedState = (now = Date.now) => {
-  const base = now();
-  // Seeded archived requirement: two rounds, first rejected, so F6 (read-only
-  // history across rounds) is demonstrable without driving a reject first.
-  const req = {
-    id: "req-seed-1", seq: 1,
-    title: "登录页增加空密码校验",
-    body: "登录表单提交时，若密码为空则提示错误，不发请求。",
-    criteria: "空密码提交出现提示；非空提交行为不变。",
-    source: "external", sourceNote: "webhook:gitlab",
-    projectId: "proj-web",
-    stage: null, outcome: "completed",
-    rounds: [
-      {
-        id: "r1:1", index: 1, branch: "onebyone/1/1", status: "ended",
-        resumedFrom: null, startedAt: base - 600000, endedAt: base - 480000,
-        log: [
-          { seq: 1, role: "agent", text: "开始实施：《登录页增加空密码校验》", at: base - 600000 },
-          { seq: 2, role: "agent", text: "定位登录校验逻辑", at: base - 580000 },
-          { seq: 3, role: "tool", text: "git checkout -b onebyone/1/1", at: base - 570000 },
-          { seq: 4, role: "agent", text: "完成改动并提交", at: base - 500000 },
-        ],
-        changes: { files: [{ path: "src/login.js", add: 8, del: 1 }], additions: 8, deletions: 1 },
-        acceptance: { phase: "awaiting", unconfigured: false, results: [{ command: "npm test", exitCode: 0, tail: "42 tests passed" }], runAt: base - 470000, verdict: "reject", verdictNote: "没有覆盖密码全为空格的情况", decidedAt: base - 460000 },
-      },
-      {
-        id: "r1:2", index: 2, branch: "onebyone/1/2", status: "ended",
-        resumedFrom: "没有覆盖密码全为空格的情况", startedAt: base - 400000, endedAt: base - 300000,
-        log: [
-          { seq: 1, role: "agent", text: "[续接] 上轮被打回：没有覆盖密码全为空格的情况", at: base - 400000 },
-          { seq: 2, role: "agent", text: "补充空格密码用例并通过", at: base - 350000 },
-        ],
-        changes: { files: [{ path: "src/login.js", add: 4, del: 2 }, { path: "src/login.test.js", add: 12, del: 0 }], additions: 16, deletions: 2 },
-        acceptance: { phase: "awaiting", unconfigured: false, results: [{ command: "npm test", exitCode: 0, tail: "43 tests passed" }], runAt: base - 320000, verdict: "pass", verdictNote: "用例覆盖到位", decidedAt: base - 310000 },
-      },
-    ],
-    summary: { body: "共 2 轮。第 1 轮实现空密码校验，因未覆盖全空格用例被打回；第 2 轮续接会话补充用例后通过验收。" },
-    createdAt: base - 700000, releasedAt: base - 610000, archivedAt: base - 200000,
-  };
   return {
     domain: {
       queue: [],
       current: null,
-      archived: [req],
-      projects: [
-        { id: "proj-web", name: "示例 Web", path: "C:/demo/web", root: null, git: true, checks: ["npm run lint", "npm test"], worktrees: ["main", "wt-login"] },
-        { id: "proj-none", name: "无检查项目", path: "C:/demo/legacy", root: null, git: true, checks: [], worktrees: [] },
-        { id: "proj-fragile", name: "易碎库", path: "C:/demo/fragile", root: null, git: true, checks: ["npm test"], worktrees: [] },
-      ],
-      nextSeq: 2,
+      archived: [],
+      projects: [],
+      nextSeq: 1,
     },
     ui: { selectedStage: "requirements", listOpen: false, listTab: "queue", openHistoryId: null, editingQueueId: null, addProjectOpen: false, addProjectMessage: null, directoryBrowser: { open: false, currentPath: "", parentPath: null, entries: [], loading: false, error: null, selectedPath: null } },
     version: 0,

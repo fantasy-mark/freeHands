@@ -120,7 +120,10 @@ FH.PANELS.requirements = (req, state, store) => {
   const worktrees = chosen?.worktrees ?? [];
   const worktreeSelect = worktrees.length === 0 ? null : FH.h("select", { "data-testid": "req-worktree",
     onchange: (e) => store.dispatch({ type: "flow/editReq", id: req.id, patch: { worktree: e.target.value } }) },
-    [FH.h("option", { value: "" }, "默认"), ...worktrees.map((w) => FH.h("option", { value: w }, w))]);
+    [FH.h("option", { value: "" }, "默认"), ...worktrees.map((w) => {
+      const name = w.split(/[\\/]/).pop();
+      return FH.h("option", { value: w }, name);
+    })]);
   if (worktreeSelect) worktreeSelect.value = req.worktree ?? "";
   const addForm = state.ui.addProjectOpen ? FH.h("div", { class: "add-project" }, [
     FH.h("div", { class: "add-project-row" }, [
@@ -242,6 +245,16 @@ FH.PANELS.requirements = (req, state, store) => {
       FH.h("label", { class: "meta-item" }, [FH.h("span", { class: "field-label" }, "项目"), projectSelect]),
       worktreeSelect ? FH.h("label", { class: "meta-item" }, [FH.h("span", { class: "field-label" }, "worktree"), worktreeSelect]) : null,
       chosen && chosen.git === false ? FH.h("span", { class: "badge badge-nongit", "data-testid": "proj-nongit-badge" }, "非 git") : null,
+      chosen ? FH.h("button", { class: "btn", "data-testid": "proj-open-dir",
+        onclick: () => {
+          // Open worktree path if selected, otherwise project root
+          const path = req.worktree || chosen.path;
+          fetch("/api/open-directory", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ path }),
+          }).catch((err) => console.error("Failed to open directory:", err));
+        } }, "📂 打开") : null,
     ]),
     addForm,
     addMessage,

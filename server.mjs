@@ -43,7 +43,7 @@ const parseWorktrees = (porcelain) =>
   porcelain
     .split(/\r?\n/)
     .filter((line) => line.startsWith("worktree "))
-    .map((line) => basename(line.slice("worktree ".length).trim().replace(/\\/g, "/")));
+    .map((line) => line.slice("worktree ".length).trim().replace(/\\/g, "/"));
 
 const json = (res, code, body) => {
   res.writeHead(code, { "Content-Type": MIME[".json"] });
@@ -158,6 +158,30 @@ const server = createServer(async (req, res) => {
       for await (const chunk of req) raw += chunk;
       const project = await addProject(JSON.parse(raw || "{}"));
       json(res, 200, project);
+    } else if (req.method === "POST" && pathname === "/api/open-directory") {
+      let raw = "";
+      for await (const chunk of req) raw += chunk;
+      const body = JSON.parse(raw || "{}");
+      const path = body.path;
+      if (!path) { json(res, 400, { error: "path required" }); return; }
+      const target = resolve(path);
+      if (!existsSync(target)) { json(res, 400, { error: "路径不存在" }); return; }
+      // Open directory in OS file browser
+      let cmd, args;
+      if (process.platform === "win32") {
+        cmd = "cmd.exe";
+        args = ["/c", "start", "", target.replace(/\//g, "\\")];
+      } else if (process.platform === "darwin") {
+        cmd = "open";
+        args = [target];
+      } else {
+        cmd = "xdg-open";
+        args = [target];
+      }
+      execFile(cmd, args, (err) => {
+        if (err) { json(res, 500, { error: err.message }); return; }
+        json(res, 200, { ok: true });
+      });
     } else if (req.method === "GET" && pathname === "/api/directories") {
       const path = searchParams.get("path") || "";
       const result = listDirectory(path);
