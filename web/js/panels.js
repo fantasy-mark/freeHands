@@ -24,7 +24,7 @@ FH.renderPanel = (state, store) => {
 };
 
 const logLine = (e) =>
-  FH.h("div", { class: `log-${e.role}` }, `${FH.fmtTime(e.at)} [${e.role === "user" ? "人工" : e.role}] ${e.text}`);
+  FH.h("div", { class: `log-${e.role}`, "data-time": String(e.at), "data-role": e.role }, `${FH.fmtTime(e.at)} [${e.role === "user" ? "人工" : e.role}] ${e.text}`);
 
 const field = (label, value, testid) =>
   FH.h("div", { class: "field" }, [
@@ -37,7 +37,20 @@ const bindStreamSink = (store) => {
   sinkBound = true;
   store.addStreamSink((roundId, entries) => {
     if (!activeStream || activeStream.dataset.roundId !== roundId) return;
-    for (const e of entries) activeStream.append(logLine(e));
+    for (const e of entries) {
+      // Try to merge with the last line if same timestamp and role
+      const lastChild = activeStream.lastElementChild;
+      if (lastChild && lastChild.dataset.time === String(e.at) && lastChild.dataset.role === e.role) {
+        // Append text to existing line
+        lastChild.textContent += e.text;
+      } else {
+        // Create new line
+        const line = logLine(e);
+        line.dataset.time = String(e.at);
+        line.dataset.role = e.role;
+        activeStream.append(line);
+      }
+    }
     activeStream.scrollTop = activeStream.scrollHeight;
   });
 };
