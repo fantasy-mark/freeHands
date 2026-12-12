@@ -5,9 +5,10 @@ var FH = (globalThis.FH ??= {});
 FH.h = (tag, attrs = {}, children = []) => {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
-    if (v === null || v === undefined) continue;
+    if (v === null || v === undefined || v === false) continue;
     if (k === "class") el.className = v;
     else if (k.startsWith("on")) el.addEventListener(k.slice(2).toLowerCase(), v);
+    else if (v === true) el.setAttribute(k, "");
     else el.setAttribute(k, String(v));
   }
   for (const c of [children].flat(Infinity)) {

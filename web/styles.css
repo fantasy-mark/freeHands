@@ -490,6 +490,12 @@ select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3p
   font-size: 13px;
 }
 
+.dir-browser-nav .btn:first-child {
+  min-width: 36px;
+  padding: 8px 10px;
+  font-size: 14px;
+}
+
 .dir-browser-current {
   padding: 8px 20px;
   background: #f8fafc;

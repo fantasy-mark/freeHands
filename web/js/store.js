@@ -335,7 +335,7 @@ FH.buildSeedState = (now = Date.now) => {
       ],
       nextSeq: 2,
     },
-    ui: { selectedStage: "requirements", listOpen: false, listTab: "queue", openHistoryId: null, editingQueueId: null, addProjectOpen: false, addProjectMessage: null, directoryBrowser: { open: false, currentPath: "", entries: [], loading: false, error: null, selectedPath: null } },
+    ui: { selectedStage: "requirements", listOpen: false, listTab: "queue", openHistoryId: null, editingQueueId: null, addProjectOpen: false, addProjectMessage: null, directoryBrowser: { open: false, currentPath: "", parentPath: null, entries: [], loading: false, error: null, selectedPath: null } },
     version: 0,
     streamVersion: 0,
   };
@@ -417,7 +417,7 @@ FH._reduceUi = (ui, action) => {
     case "ui/addProjectResult": return { ...ui, addProjectMessage: action.message };
     case "ui/openDirectoryBrowser": return { ...ui, directoryBrowser: { ...ui.directoryBrowser, open: true, currentPath: action.path || "", entries: [], loading: true, error: null, selectedPath: null } };
     case "ui/closeDirectoryBrowser": return { ...ui, directoryBrowser: { ...ui.directoryBrowser, open: false, currentPath: "", entries: [], loading: false, error: null, selectedPath: null } };
-    case "ui/directoryListReceived": return { ...ui, directoryBrowser: { ...ui.directoryBrowser, currentPath: action.path, entries: action.entries, loading: false, error: null } };
+    case "ui/directoryListReceived": return { ...ui, directoryBrowser: { ...ui.directoryBrowser, currentPath: action.path, parentPath: action.parentPath, entries: action.entries, loading: false, error: null } };
     case "ui/directoryListFailed": return { ...ui, directoryBrowser: { ...ui.directoryBrowser, loading: false, error: action.error } };
     case "ui/selectDirectory": return { ...ui, directoryBrowser: { ...ui.directoryBrowser, selectedPath: action.path } };
     default: throw new Error(`unknown ui action ${action.type}`);

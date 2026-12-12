@@ -2,6 +2,7 @@
 // freeHands 本地服务：静态托管 web/，并提供最小项目 API（零 npm 依赖）。
 // 路由语义与原 serve.json 一致："/" 跳 /web/，"/web" 与 "/web/" 出 index.html。
 import { createServer } from "node:http";
+import { dirname } from "node:path";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, statSync, readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, resolve, basename, extname, sep } from "node:path";
@@ -112,7 +113,7 @@ const listDirectory = (path) => {
     throw new Error("无法读取目录");
   }
 
-  return { path: target, entries };
+  return { path: target, parent: target !== dirname(target) ? dirname(target) : null, entries };
 };
 
 const serveStatic = async (res, pathname) => {

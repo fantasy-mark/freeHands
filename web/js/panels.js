@@ -131,7 +131,7 @@ FH.PANELS.requirements = (req, state, store) => {
         onclick: () => {
           store.dispatch({ type: "ui/openDirectoryBrowser", path: "" });
           FH.DirectoryApi().list("").then((result) => {
-            store.dispatch({ type: "ui/directoryListReceived", path: result.path, entries: result.entries });
+            store.dispatch({ type: "ui/directoryListReceived", path: result.path, parentPath: result.parent, entries: result.entries });
           }).catch((err) => {
             store.dispatch({ type: "ui/directoryListFailed", error: err.message });
           });
@@ -163,6 +163,17 @@ FH.PANELS.requirements = (req, state, store) => {
       ]),
       FH.h("div", { class: "dir-browser" }, [
         FH.h("div", { class: "dir-browser-nav" }, [
+          FH.h("button", { class: "btn", "data-testid": "dir-browser-up",
+            disabled: !browser.parentPath,
+            onclick: () => {
+              if (!browser.parentPath) return;
+              store.dispatch({ type: "ui/openDirectoryBrowser", path: browser.parentPath });
+              FH.DirectoryApi().list(browser.parentPath).then((result) => {
+                store.dispatch({ type: "ui/directoryListReceived", path: result.path, parentPath: result.parent, entries: result.entries });
+              }).catch((err) => {
+                store.dispatch({ type: "ui/directoryListFailed", error: err.message });
+              });
+            } }, "⬆"),
           FH.h("input", { "data-testid": "dir-browser-navigate", placeholder: "输入路径",
             value: browser.currentPath,
             oninput: (e) => { /* uncontrolled for navigation */ } }),
@@ -172,7 +183,7 @@ FH.PANELS.requirements = (req, state, store) => {
               const path = input.value.trim();
               store.dispatch({ type: "ui/openDirectoryBrowser", path });
               FH.DirectoryApi().list(path).then((result) => {
-                store.dispatch({ type: "ui/directoryListReceived", path: result.path, entries: result.entries });
+                store.dispatch({ type: "ui/directoryListReceived", path: result.path, parentPath: result.parent, entries: result.entries });
               }).catch((err) => {
                 store.dispatch({ type: "ui/directoryListFailed", error: err.message });
               });
@@ -188,12 +199,7 @@ FH.PANELS.requirements = (req, state, store) => {
               "data-testid": `dir-entry-${entry.name}`,
               onclick: () => {
                 if (entry.isDir) {
-                  store.dispatch({ type: "ui/openDirectoryBrowser", path: entry.path });
-                  FH.DirectoryApi().list(entry.path).then((result) => {
-                    store.dispatch({ type: "ui/directoryListReceived", path: result.path, entries: result.entries });
-                  }).catch((err) => {
-                    store.dispatch({ type: "ui/directoryListFailed", error: err.message });
-                  });
+                  store.dispatch({ type: "ui/selectDirectory", path: entry.path });
                 } else {
                   store.dispatch({ type: "ui/selectDirectory", path: entry.path });
                 }
@@ -202,7 +208,7 @@ FH.PANELS.requirements = (req, state, store) => {
                 if (entry.isDir) {
                   store.dispatch({ type: "ui/openDirectoryBrowser", path: entry.path });
                   FH.DirectoryApi().list(entry.path).then((result) => {
-                    store.dispatch({ type: "ui/directoryListReceived", path: result.path, entries: result.entries });
+                    store.dispatch({ type: "ui/directoryListReceived", path: result.path, parentPath: result.parent, entries: result.entries });
                   }).catch((err) => {
                     store.dispatch({ type: "ui/directoryListFailed", error: err.message });
                   });

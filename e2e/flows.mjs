@@ -280,34 +280,43 @@ flows.F11 = async () => {
     await api.waitTrue(() => api.exists("prompt-template"), "panel ready");
     await pickSelect("req-project", "__add__");
 
-    // 点击浏览按钮打开目录浏览器
     await api.click("proj-add-browse");
     await api.waitTrue(() => api.visible("dir-browser-modal"), "directory browser modal shown");
 
-    // 导航到父目录
+    // Bug 1: "返回上一级" button must exist
+    await api.waitTrue(() => api.exists("dir-browser-up"), "go-up button exists");
+
+    // Navigate to the temp parent so my-project appears in the list
     await api.waitTrue(() => api.exists("dir-browser-current"), "current path shown");
-    const currentPath = await api.textOf("dir-browser-current");
-    if (!currentPath) throw new Error("current path not displayed");
-
-    // 导航到父目录
-    const parentPath = join(currentPath, "..");
-    await api.evaluate(`document.querySelector('[data-testid="dir-browser-navigate"]').value = ${JSON.stringify(parentPath)}; document.querySelector('[data-testid="dir-browser-navigate"]').dispatchEvent(new Event("change", { bubbles: true }));`);
+    const navInput = `document.querySelector('[data-testid="dir-browser-navigate"]')`;
+    await api.evaluate(`${navInput}.value = ${JSON.stringify(parent)}; ${navInput}.dispatchEvent(new Event("change", { bubbles: true }));`);
     await api.click("dir-browser-go");
-
-    // 等待目录列表更新
     await api.waitTrue(() => api.exists("dir-entry-my-project"), "target directory shown in list");
 
-    // 选择目标目录
+    // Bug 2: single-click on a directory must enable "选择此目录"
+    await api.click("dir-entry-my-project");
+    await api.waitTrue(() => api.evaluate(`!document.querySelector('[data-testid="dir-browser-select"]').disabled`), "select button enabled after clicking directory");
+
+    // Verify go-up works: from temp parent, go up to tmpdir, then navigate back
+    const upBtn = `document.querySelector('[data-testid="dir-browser-up"]')`;
+    const upDisabled = await api.evaluate(`${upBtn}.disabled`);
+    if (upDisabled) throw new Error("go-up button should be enabled when not at root");
+    await api.click("dir-browser-up");
+    await api.waitTrue(() => api.evaluate(`${navInput}.value !== ${JSON.stringify(parent)}`), "navigated up to different directory");
+
+    // Navigate back to temp parent
+    await api.evaluate(`${navInput}.value = ${JSON.stringify(parent)}; ${navInput}.dispatchEvent(new Event("change", { bubbles: true }));`);
+    await api.click("dir-browser-go");
+    await api.waitTrue(() => api.exists("dir-entry-my-project"), "target directory shown after navigating back");
+
+    // Select the directory and confirm
     await api.click("dir-entry-my-project");
     await api.click("dir-browser-select");
 
-    // 验证路径已填充
     await api.waitTrue(() => api.evaluate(`document.querySelector('[data-testid="proj-add-path"]').value === ${JSON.stringify(target)}`), "path filled from browser");
 
-    // 提交添加项目
     await api.click("proj-add-submit");
 
-    // 验证项目已添加
     let added = null;
     await api.waitTrue(async () => {
       added = (await api.evaluate("fetch('/api/projects').then(r => r.json())")).find((p) => p.root === target);
