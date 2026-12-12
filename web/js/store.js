@@ -299,14 +299,92 @@ FH.deriveSummaryFields = (req) => {
   };
 };
 
+FH._buildSeedArchived = (now) => {
+  const baseTime = now() - 86400000; // 1 day ago
+  return [{
+    id: "req-seed-1",
+    seq: 1,
+    title: "种子需求示例（双轮）",
+    body: "这是一个用于演示历史查看功能的种子需求。",
+    criteria: "功能正常工作并通过测试",
+    source: "manual",
+    sourceNote: "种子数据",
+    projectId: "proj-web",
+    worktree: null,
+    stage: null,
+    outcome: "completed",
+    rounds: [
+      {
+        id: "r1:1",
+        index: 1,
+        branch: "onebyone/1/1",
+        status: "ended",
+        resumedFrom: null,
+        startedAt: baseTime,
+        endedAt: baseTime + 2000,
+        log: [
+          { seq: 1, role: "agent", text: "开始实施", at: baseTime + 500 },
+          { seq: 2, role: "tool", text: "git checkout -b onebyone/1/1", at: baseTime + 1000 },
+          { seq: 3, role: "agent", text: "完成第一轮实现", at: baseTime + 1500 },
+        ],
+        changes: { files: [{ path: "src/feature.js", additions: 15, deletions: 3 }], additions: 15, deletions: 3 },
+        acceptance: {
+          phase: "awaiting",
+          unconfigured: false,
+          results: [{ command: "npm test", exitCode: 1, tail: "2 tests failed" }],
+          runAt: baseTime + 1800,
+          verdict: "reject",
+          verdictNote: "测试未通过，需要补充边界用例",
+          decidedAt: baseTime + 2000,
+        },
+      },
+      {
+        id: "r1:2",
+        index: 2,
+        branch: "onebyone/1/2",
+        status: "ended",
+        resumedFrom: "测试未通过，需要补充边界用例",
+        startedAt: baseTime + 3000,
+        endedAt: baseTime + 6000,
+        log: [
+          { seq: 1, role: "agent", text: "[续接] 上轮被打回：测试未通过，需要补充边界用例", at: baseTime + 3500 },
+          { seq: 2, role: "tool", text: "git checkout -b onebyone/1/2", at: baseTime + 4000 },
+          { seq: 3, role: "agent", text: "补充边界测试用例", at: baseTime + 5000 },
+          { seq: 4, role: "agent", text: "自检完成，改动已提交", at: baseTime + 5500 },
+        ],
+        changes: { files: [{ path: "src/feature.js", additions: 8, deletions: 2 }, { path: "tests/feature.test.js", additions: 25, deletions: 0 }], additions: 33, deletions: 2 },
+        acceptance: {
+          phase: "awaiting",
+          unconfigured: false,
+          results: [{ command: "npm test", exitCode: 0, tail: "42 tests passed" }],
+          runAt: baseTime + 5800,
+          verdict: "pass",
+          verdictNote: "",
+          decidedAt: baseTime + 6000,
+        },
+      },
+    ],
+    summary: {
+      body: "共 2 轮。第 1 轮在 onebyone/1/1 上实施，因「测试未通过，需要补充边界用例」被打回。第 2 轮在 onebyone/1/2 上实施。最终按验收标准确认通过，改动保留在轮次分支，等待人工合并。",
+    },
+    createdAt: baseTime,
+    releasedAt: baseTime + 500,
+    archivedAt: baseTime + 6500,
+  }];
+};
+
 FH.buildSeedState = (now = Date.now) => {
   return {
     domain: {
       queue: [],
       current: null,
-      archived: [],
-      projects: [],
-      nextSeq: 1,
+      archived: FH._buildSeedArchived(now),
+      projects: [
+        { id: "proj-web", name: "示例 Web", root: "C:/project/freeHands", git: true, checks: ["npm run lint", "npm test"], worktrees: ["main", "wt-login"] },
+        { id: "proj-none", name: "无检查项目", root: "C:/project/freeHands", git: true, checks: [], worktrees: [] },
+        { id: "proj-fragile", name: "易碎库", root: "C:/project/freeHands", git: true, checks: ["npm test"], worktrees: [] },
+      ],
+      nextSeq: 2,
     },
     ui: { selectedStage: "requirements", listOpen: false, listTab: "queue", openHistoryId: null, editingQueueId: null, addProjectOpen: false, addProjectMessage: null, directoryBrowser: { open: false, currentPath: "", parentPath: null, entries: [], loading: false, error: null, selectedPath: null } },
     version: 0,
