@@ -100,18 +100,40 @@ export function createAgentBackend() {
           });
           session = agentSession;
 
+          // Buffer for agent text to ensure one LLM turn = one continuous output
+          let agentTextBuffer = "";
+          let lastFlushTime = Date.now();
+
+          const flushAgentBuffer = () => {
+            if (agentTextBuffer.length > 0) {
+              pushEvent({
+                type: "line",
+                role: "agent",
+                text: agentTextBuffer,
+              });
+              agentTextBuffer = "";
+              lastFlushTime = Date.now();
+            }
+          };
+
           // Subscribe to streaming events
           const unsubscribe = session.subscribe((event) => {
             if (stopped) return;
 
             if (event.type === "message_update" && event.assistantMessageEvent?.type === "text_delta") {
               const delta = event.assistantMessageEvent.delta;
-              pushEvent({
-                type: "line",
-                role: "agent",
-                text: delta,
-              });
+              // Accumulate text instead of sending immediately
+              agentTextBuffer += delta;
+
+              // Flush buffer every 500ms to maintain streaming feel
+              const now = Date.now();
+              if (now - lastFlushTime > 500) {
+                flushAgentBuffer();
+              }
             } else if (event.type === "tool_use") {
+              // Flush any accumulated agent text before tool call
+              flushAgentBuffer();
+
               const toolName = event.toolName || "unknown";
               const input = event.input || {};
               let toolText = `使用工具: ${toolName}`;
@@ -136,6 +158,9 @@ export function createAgentBackend() {
 
           // Send prompt to agent and wait for completion
           await session.prompt(fullPrompt);
+
+          // Flush any remaining agent text
+          flushAgentBuffer();
 
           // Clean up subscription
           try {
