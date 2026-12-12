@@ -81,6 +81,14 @@ const addProject = async (body) => {
   return project;
 };
 
+const deleteProject = (id) => {
+  const registry = readRegistry();
+  const filtered = registry.filter((p) => p.id !== id);
+  if (filtered.length === registry.length) throw new Error("项目不存在");
+  writeFileSync(REGISTRY, JSON.stringify(filtered, null, 2));
+  return { ok: true };
+};
+
 const listDirectory = (path) => {
   const target = path ? resolve(path) : resolve(".");
   if (!existsSync(target)) throw new Error("目录不存在");
@@ -158,6 +166,11 @@ const server = createServer(async (req, res) => {
       for await (const chunk of req) raw += chunk;
       const project = await addProject(JSON.parse(raw || "{}"));
       json(res, 200, project);
+    } else if (req.method === "DELETE" && pathname.startsWith("/api/projects/")) {
+      const id = pathname.slice("/api/projects/".length);
+      if (!id) { json(res, 400, { error: "id required" }); return; }
+      const result = deleteProject(id);
+      json(res, 200, result);
     } else if (req.method === "POST" && pathname === "/api/open-directory") {
       let raw = "";
       for await (const chunk of req) raw += chunk;

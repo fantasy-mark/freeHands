@@ -424,7 +424,96 @@ flows.F12 = async () => {
   }
 };
 
-const ORDER = ["F2", "F1", "F3", "F5", "F4", "F6", "F7", "F8", "F9", "F10", "F11", "F12"];
+// F13: 删除项目 - 验证可以删除已添加的项目
+flows.F13 = async () => {
+  if (!BASE.startsWith("http")) { console.log("F13 skipped on file:// (backend API required)"); return; }
+  const projectDir = mkdtempSync(join(tmpdir(), "fh-delete-"));
+  try {
+    writeFileSync(join(projectDir, "README.md"), "# Test");
+
+    // 创建一个需求并添加项目
+    await api.click("create-new");
+    await api.waitTrue(() => api.exists("prompt-template"), "panel ready");
+    await pickSelect("req-project", "__add__");
+    await api.type("proj-add-path", projectDir);
+    await api.click("proj-add-submit");
+
+    // 等待项目添加成功
+    await api.waitTrue(async () => {
+      const projects = await api.evaluate("fetch('/api/projects').then(r => r.json())");
+      return projects.some((p) => p.root === projectDir);
+    }, "project added");
+
+    // 获取项目ID
+    const projectId = await api.evaluate(`(() => {
+      const projects = fetch('/api/projects').then(r => r.json());
+      return projects.then(p => p.find(x => x.root === ${JSON.stringify(projectDir)}).id);
+    })()`);
+
+    // 打开项目列表（通过点击当前项目名称旁边的管理按钮，或重新进入添加界面）
+    // 先切换到其他项目，然后删除目标项目
+    // 在需求阶段，项目选择器旁边应该有删除按钮
+    await api.waitTrue(() => api.exists("proj-delete-" + projectId), "delete button exists for project");
+    await api.click("proj-delete-" + projectId);
+
+    // 验证项目已被删除
+    await api.waitTrue(async () => {
+      const projects = await api.evaluate("fetch('/api/projects').then(r => r.json())");
+      return !projects.some((p) => p.root === projectDir);
+    }, "project deleted from registry");
+
+  } finally {
+    rmSync(projectDir, { recursive: true, force: true });
+  }
+};
+
+// F14: 目录浏览器 - 未选择子目录时可以直接选择当前目录
+flows.F14 = async () => {
+  if (!BASE.startsWith("http")) { console.log("F14 skipped on file:// (backend API required)"); return; }
+  const projectDir = mkdtempSync(join(tmpdir(), "fh-select-current-"));
+  try {
+    writeFileSync(join(projectDir, "README.md"), "# Test");
+
+    await api.click("create-new");
+    await api.waitTrue(() => api.exists("prompt-template"), "panel ready");
+    await pickSelect("req-project", "__add__");
+
+    // 打开目录浏览器
+    await api.click("proj-add-browse");
+    await api.waitTrue(() => api.visible("dir-browser-modal"), "directory browser modal shown");
+
+    // 导航到目标目录
+    const navInput = `document.querySelector('[data-testid="dir-browser-navigate"]')`;
+    await api.evaluate(`${navInput}.value = ${JSON.stringify(projectDir)}; ${navInput}.dispatchEvent(new Event("change", { bubbles: true }));`);
+    await api.click("dir-browser-go");
+    await api.waitTrue(() => api.evaluate(`document.querySelector('[data-testid="dir-browser-current"]').textContent.includes(${JSON.stringify(projectDir.split(/[\\/]/).pop())})`), "navigated to target directory");
+
+    // 不点击任何子目录，直接点击"选择此目录"按钮
+    // 验证按钮是可用的（不禁用）
+    const buttonDisabled = await api.evaluate(`document.querySelector('[data-testid="dir-browser-select"]').disabled`);
+    if (buttonDisabled) throw new Error("select button should be enabled even without selecting a subdirectory");
+
+    // 点击选择当前目录
+    await api.click("dir-browser-select");
+
+    // 验证路径已填充为当前目录
+    await api.waitTrue(() => api.evaluate(`document.querySelector('[data-testid="proj-add-path"]').value === ${JSON.stringify(projectDir)}`), "current directory path filled");
+
+    // 提交添加项目
+    await api.click("proj-add-submit");
+
+    // 验证项目已添加
+    await api.waitTrue(async () => {
+      const projects = await api.evaluate("fetch('/api/projects').then(r => r.json())");
+      return projects.some((p) => p.root === projectDir);
+    }, "project added with current directory");
+
+  } finally {
+    rmSync(projectDir, { recursive: true, force: true });
+  }
+};
+
+const ORDER = ["F2", "F1", "F3", "F5", "F4", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "F13", "F14"];
 let failed = 0;
 try {
   browser = await Browser.launch("about:blank");

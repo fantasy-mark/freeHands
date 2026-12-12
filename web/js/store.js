@@ -190,6 +190,21 @@ FH._reduceDomain = (domain, action, now) => {
     // Registry request: the server probes git and the completion re-enters
     // through flow/projectAdded (auto-select) or ui/addProjectResult (error).
     effects.push({ type: "createProject", root: action.root });
+  } else if (action.type === "flow/deleteProject") {
+    effects.push({ type: "deleteProject", projectId: action.projectId });
+  } else if (action.type === "flow/projectDeleted") {
+    domain.projects = domain.projects.filter((p) => p.id !== action.projectId);
+    // Clear projectId from any requirements that referenced this project
+    if (domain.current && domain.current.projectId === action.projectId) {
+      domain.current.projectId = null;
+      domain.current.worktree = null;
+    }
+    for (const req of domain.queue) {
+      if (req.projectId === action.projectId) {
+        req.projectId = null;
+        req.worktree = null;
+      }
+    }
   } else if (action.type === "flow/projectAdded") {
     domain.projects.push(action.project);
     const cur = domain.current;

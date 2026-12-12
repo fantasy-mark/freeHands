@@ -136,6 +136,11 @@ FH.ProjectApi = () => ({
     if (!r.ok) throw new Error(body.error || `添加项目失败: ${r.status}`);
     return body;
   },
+  async delete(id) {
+    const r = await fetch(`/api/projects/${id}`, { method: "DELETE" });
+    if (!r.ok) throw new Error(`删除项目失败: ${r.status}`);
+    return r.json();
+  },
 });
 
 /**
@@ -199,6 +204,12 @@ FH.createEffectRunner = (store, { implementer, checkRunner, projectApi }) => {
           store.dispatch({ type: "ui/addProjectResult", message: null });
         }).catch((err) => {
           store.dispatch({ type: "ui/addProjectResult", message: err.message });
+        });
+      } else if (effect.type === "deleteProject") {
+        projectApi.delete(effect.projectId).then(() => {
+          store.dispatchAsync({ type: "flow/projectDeleted", projectId: effect.projectId });
+        }).catch((err) => {
+          console.error("Failed to delete project:", err);
         });
       }
     }

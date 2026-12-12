@@ -116,6 +116,22 @@ FH.PANELS.requirements = (req, state, store) => {
     [...state.domain.projects.map((p) => FH.h("option", { value: p.id }, p.name)),
       FH.h("option", { value: "__add__" }, "➕ 添加本地目录…")]);
   projectSelect.value = req.projectId;
+
+  // 项目删除按钮（仅在有项目时显示）
+  const projectDeleteButtons = state.domain.projects.length > 0 ? FH.h("div", { class: "project-delete-list" }, [
+    FH.h("span", { class: "field-label" }, "已添加项目："),
+    ...state.domain.projects.map((p) =>
+      FH.h("button", {
+        class: "btn btn-small danger",
+        "data-testid": `proj-delete-${p.id}`,
+        onclick: () => {
+          if (confirm(`确定要删除项目 "${p.name}" 吗？`)) {
+            store.dispatch({ type: "flow/deleteProject", projectId: p.id });
+          }
+        }
+      }, `❌ ${p.name}`)
+    )
+  ]) : null;
   const chosen = state.domain.projects.find((p) => p.id === req.projectId);
   const worktrees = chosen?.worktrees ?? [];
   const worktreeSelect = worktrees.length === 0 ? null : FH.h("select", { "data-testid": "req-worktree",
@@ -225,10 +241,11 @@ FH.PANELS.requirements = (req, state, store) => {
         ),
         FH.h("div", { class: "modal-footer" }, [
           FH.h("button", { class: "btn primary", "data-testid": "dir-browser-select",
-            disabled: !browser.selectedPath,
             onclick: () => {
-              if (browser.selectedPath) {
-                addPathDraft = browser.selectedPath;
+              // 如果选择了子目录则使用子目录路径，否则使用当前目录路径
+              const pathToUse = browser.selectedPath || browser.currentPath;
+              if (pathToUse) {
+                addPathDraft = pathToUse;
                 store.dispatch({ type: "ui/closeDirectoryBrowser" });
               }
             } }, "选择此目录"),
@@ -243,6 +260,7 @@ FH.PANELS.requirements = (req, state, store) => {
     FH.h("div", { class: "req-meta" }, [
       field("来源", req.sourceNote, "req-source"),
       FH.h("label", { class: "meta-item" }, [FH.h("span", { class: "field-label" }, "项目"), projectSelect]),
+      projectDeleteButtons,
       worktreeSelect ? FH.h("label", { class: "meta-item" }, [FH.h("span", { class: "field-label" }, "worktree"), worktreeSelect]) : null,
       chosen && chosen.git === false ? FH.h("span", { class: "badge badge-nongit", "data-testid": "proj-nongit-badge" }, "非 git") : null,
       chosen ? FH.h("button", { class: "btn", "data-testid": "proj-open-dir",
