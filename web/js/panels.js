@@ -123,20 +123,112 @@ FH.PANELS.requirements = (req, state, store) => {
     [FH.h("option", { value: "" }, "默认"), ...worktrees.map((w) => FH.h("option", { value: w }, w))]);
   if (worktreeSelect) worktreeSelect.value = req.worktree ?? "";
   const addForm = state.ui.addProjectOpen ? FH.h("div", { class: "add-project" }, [
-    FH.h("input", { "data-testid": "proj-add-path", placeholder: "本地目录绝对路径，如 C:/works/my-repo",
-      oninput: (e) => { addPathDraft = e.target.value; } }),
-    FH.h("button", { class: "btn primary", "data-testid": "proj-add-submit",
-      onclick: () => {
-        store.dispatch({ type: "ui/addProjectOpen", open: false });
-        store.dispatch({ type: "flow/addProject", root: addPathDraft.trim() });
-        addPathDraft = "";
-      } }, "添加"),
-    FH.h("button", { class: "btn", "data-testid": "proj-add-cancel",
-      onclick: () => store.dispatch({ type: "ui/addProjectOpen", open: false }) }, "取消"),
+    FH.h("div", { class: "add-project-row" }, [
+      FH.h("input", { "data-testid": "proj-add-path", placeholder: "本地目录绝对路径，如 C:/works/my-repo",
+        value: addPathDraft,
+        oninput: (e) => { addPathDraft = e.target.value; } }),
+      FH.h("button", { class: "btn", "data-testid": "proj-add-browse",
+        onclick: () => {
+          store.dispatch({ type: "ui/openDirectoryBrowser", path: "" });
+          FH.DirectoryApi().list("").then((result) => {
+            store.dispatch({ type: "ui/directoryListReceived", path: result.path, entries: result.entries });
+          }).catch((err) => {
+            store.dispatch({ type: "ui/directoryListFailed", error: err.message });
+          });
+        } }, "浏览"),
+    ]),
+    FH.h("div", { class: "add-project-buttons" }, [
+      FH.h("button", { class: "btn primary", "data-testid": "proj-add-submit",
+        onclick: () => {
+          store.dispatch({ type: "ui/addProjectOpen", open: false });
+          store.dispatch({ type: "flow/addProject", root: addPathDraft.trim() });
+          addPathDraft = "";
+        } }, "添加"),
+      FH.h("button", { class: "btn", "data-testid": "proj-add-cancel",
+        onclick: () => store.dispatch({ type: "ui/addProjectOpen", open: false }) }, "取消"),
+    ]),
   ]) : null;
   const addMessage = state.ui.addProjectMessage
     ? FH.h("span", { class: "error", "data-testid": "proj-add-message" }, state.ui.addProjectMessage)
     : null;
+
+  // Directory browser modal
+  const browser = state.ui.directoryBrowser;
+  const dirBrowserModal = browser.open ? FH.h("div", { class: "modal-overlay", "data-testid": "dir-browser-modal",
+    onclick: (e) => { if (e.target.classList.contains("modal-overlay")) store.dispatch({ type: "ui/closeDirectoryBrowser" }); } }, [
+    FH.h("div", { class: "modal-content" }, [
+      FH.h("div", { class: "modal-header" }, [
+        FH.h("h3", {}, "选择目录"),
+        FH.h("button", { class: "btn", onclick: () => store.dispatch({ type: "ui/closeDirectoryBrowser" }) }, "×"),
+      ]),
+      FH.h("div", { class: "dir-browser" }, [
+        FH.h("div", { class: "dir-browser-nav" }, [
+          FH.h("input", { "data-testid": "dir-browser-navigate", placeholder: "输入路径",
+            value: browser.currentPath,
+            oninput: (e) => { /* uncontrolled for navigation */ } }),
+          FH.h("button", { class: "btn", "data-testid": "dir-browser-go",
+            onclick: () => {
+              const input = document.querySelector('[data-testid="dir-browser-navigate"]');
+              const path = input.value.trim();
+              store.dispatch({ type: "ui/openDirectoryBrowser", path });
+              FH.DirectoryApi().list(path).then((result) => {
+                store.dispatch({ type: "ui/directoryListReceived", path: result.path, entries: result.entries });
+              }).catch((err) => {
+                store.dispatch({ type: "ui/directoryListFailed", error: err.message });
+              });
+            } }, "前往"),
+        ]),
+        FH.h("div", { class: "dir-browser-current", "data-testid": "dir-browser-current" }, browser.currentPath || "当前目录"),
+        browser.loading ? FH.h("div", { class: "dir-browser-loading" }, "加载中...") : null,
+        browser.error ? FH.h("div", { class: "dir-browser-error error" }, browser.error) : null,
+        FH.h("div", { class: "dir-browser-list" },
+          browser.entries.map((entry) =>
+            FH.h("div", {
+              class: `dir-entry ${browser.selectedPath === entry.path ? "selected" : ""}`,
+              "data-testid": `dir-entry-${entry.name}`,
+              onclick: () => {
+                if (entry.isDir) {
+                  store.dispatch({ type: "ui/openDirectoryBrowser", path: entry.path });
+                  FH.DirectoryApi().list(entry.path).then((result) => {
+                    store.dispatch({ type: "ui/directoryListReceived", path: result.path, entries: result.entries });
+                  }).catch((err) => {
+                    store.dispatch({ type: "ui/directoryListFailed", error: err.message });
+                  });
+                } else {
+                  store.dispatch({ type: "ui/selectDirectory", path: entry.path });
+                }
+              },
+              ondblclick: () => {
+                if (entry.isDir) {
+                  store.dispatch({ type: "ui/openDirectoryBrowser", path: entry.path });
+                  FH.DirectoryApi().list(entry.path).then((result) => {
+                    store.dispatch({ type: "ui/directoryListReceived", path: result.path, entries: result.entries });
+                  }).catch((err) => {
+                    store.dispatch({ type: "ui/directoryListFailed", error: err.message });
+                  });
+                }
+              },
+            }, [
+              FH.h("span", { class: "dir-entry-icon" }, entry.isDir ? "📁" : "📄"),
+              FH.h("span", { class: "dir-entry-name" }, entry.name),
+            ])
+          )
+        ),
+        FH.h("div", { class: "modal-footer" }, [
+          FH.h("button", { class: "btn primary", "data-testid": "dir-browser-select",
+            disabled: !browser.selectedPath,
+            onclick: () => {
+              if (browser.selectedPath) {
+                addPathDraft = browser.selectedPath;
+                store.dispatch({ type: "ui/closeDirectoryBrowser" });
+              }
+            } }, "选择此目录"),
+          FH.h("button", { class: "btn", onclick: () => store.dispatch({ type: "ui/closeDirectoryBrowser" }) }, "取消"),
+        ]),
+      ]),
+    ]),
+  ]) : null;
+
   return FH.h("div", { class: "panel", "data-testid": "panel-requirements" }, [
     FH.h("h2", {}, `#${req.seq} ${req.title}（待放行）`),
     FH.h("div", { class: "req-meta" }, [
@@ -147,6 +239,7 @@ FH.PANELS.requirements = (req, state, store) => {
     ]),
     addForm,
     addMessage,
+    dirBrowserModal,
     renderTplArea(req, store),
     FH.h("div", { class: "release-row" }, [
       FH.h("div", { class: "release-inner" }, [

@@ -267,7 +267,59 @@ flows.F10 = async () => {
   }
 };
 
-const ORDER = ["F2", "F1", "F3", "F5", "F4", "F6", "F7", "F8", "F9", "F10"];
+// 图形界面选择目录：点击浏览按钮弹出目录浏览器，选择目录后自动填充路径
+flows.F11 = async () => {
+  if (!BASE.startsWith("http")) { console.log("F11 skipped on file:// (backend API required)"); return; }
+  const parent = mkdtempSync(join(tmpdir(), "fh-browse-"));
+  try {
+    const target = join(parent, "my-project");
+    mkdirSync(target, { recursive: true });
+    writeFileSync(join(target, "README.md"), "# Test");
+
+    await api.click("create-new");
+    await api.waitTrue(() => api.exists("prompt-template"), "panel ready");
+    await pickSelect("req-project", "__add__");
+
+    // 点击浏览按钮打开目录浏览器
+    await api.click("proj-add-browse");
+    await api.waitTrue(() => api.visible("dir-browser-modal"), "directory browser modal shown");
+
+    // 导航到父目录
+    await api.waitTrue(() => api.exists("dir-browser-current"), "current path shown");
+    const currentPath = await api.textOf("dir-browser-current");
+    if (!currentPath) throw new Error("current path not displayed");
+
+    // 导航到父目录
+    const parentPath = join(currentPath, "..");
+    await api.evaluate(`document.querySelector('[data-testid="dir-browser-navigate"]').value = ${JSON.stringify(parentPath)}; document.querySelector('[data-testid="dir-browser-navigate"]').dispatchEvent(new Event("change", { bubbles: true }));`);
+    await api.click("dir-browser-go");
+
+    // 等待目录列表更新
+    await api.waitTrue(() => api.exists("dir-entry-my-project"), "target directory shown in list");
+
+    // 选择目标目录
+    await api.click("dir-entry-my-project");
+    await api.click("dir-browser-select");
+
+    // 验证路径已填充
+    await api.waitTrue(() => api.evaluate(`document.querySelector('[data-testid="proj-add-path"]').value === ${JSON.stringify(target)}`), "path filled from browser");
+
+    // 提交添加项目
+    await api.click("proj-add-submit");
+
+    // 验证项目已添加
+    let added = null;
+    await api.waitTrue(async () => {
+      added = (await api.evaluate("fetch('/api/projects').then(r => r.json())")).find((p) => p.root === target);
+      return Boolean(added);
+    }, "project added via browser");
+    if (!added) throw new Error("project not added");
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
+  }
+};
+
+const ORDER = ["F2", "F1", "F3", "F5", "F4", "F6", "F7", "F8", "F9", "F10", "F11"];
 let failed = 0;
 try {
   browser = await Browser.launch("about:blank");

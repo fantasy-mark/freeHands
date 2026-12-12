@@ -2,7 +2,7 @@
 // freeHands 本地服务：静态托管 web/，并提供最小项目 API（零 npm 依赖）。
 // 路由语义与原 serve.json 一致："/" 跳 /web/，"/web" 与 "/web/" 出 index.html。
 import { createServer } from "node:http";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, statSync, readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, resolve, basename, extname, sep } from "node:path";
 import { execFile } from "node:child_process";
@@ -80,6 +80,41 @@ const addProject = async (body) => {
   return project;
 };
 
+const listDirectory = (path) => {
+  const target = path ? resolve(path) : resolve(".");
+  if (!existsSync(target)) throw new Error("目录不存在");
+  const stat = statSync(target);
+  if (!stat.isDirectory()) throw new Error("路径不是目录");
+
+  const entries = [];
+  try {
+    const items = readdirSync(target);
+    for (const name of items) {
+      const fullPath = join(target, name);
+      try {
+        const itemStat = statSync(fullPath);
+        entries.push({
+          name,
+          path: fullPath,
+          isDir: itemStat.isDirectory(),
+        });
+      } catch {
+        // Skip inaccessible entries
+      }
+    }
+    // Sort: directories first, then files, alphabetically
+    entries.sort((a, b) => {
+      if (a.isDir && !b.isDir) return -1;
+      if (!a.isDir && b.isDir) return 1;
+      return a.name.localeCompare(b.name);
+    });
+  } catch {
+    throw new Error("无法读取目录");
+  }
+
+  return { path: target, entries };
+};
+
 const serveStatic = async (res, pathname) => {
   if (pathname === "/") {
     res.writeHead(302, { Location: "/web/" });
@@ -113,7 +148,7 @@ const serveStatic = async (res, pathname) => {
 };
 
 const server = createServer(async (req, res) => {
-  const { pathname } = new URL(req.url, "http://x");
+  const { pathname, searchParams } = new URL(req.url, "http://x");
   try {
     if (req.method === "GET" && pathname === "/api/projects") {
       json(res, 200, readRegistry());
@@ -122,6 +157,10 @@ const server = createServer(async (req, res) => {
       for await (const chunk of req) raw += chunk;
       const project = await addProject(JSON.parse(raw || "{}"));
       json(res, 200, project);
+    } else if (req.method === "GET" && pathname === "/api/directories") {
+      const path = searchParams.get("path") || "";
+      const result = listDirectory(path);
+      json(res, 200, result);
     } else if (req.method === "GET") {
       await serveStatic(res, pathname);
     } else {

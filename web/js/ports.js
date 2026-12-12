@@ -139,6 +139,20 @@ FH.ProjectApi = () => ({
 });
 
 /**
+ * Directory browser API. The server lists directory contents for the
+ * graphical picker; on file:// this rejects and the browser falls back
+ * to text input.
+ */
+FH.DirectoryApi = () => ({
+  async list(path) {
+    const url = path ? `/api/directories?path=${encodeURIComponent(path)}` : "/api/directories";
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`读取目录失败: ${r.status}`);
+    return r.json();
+  },
+});
+
+/**
  * Executes reducer-emitted effect descriptors against the ports and feeds
  * completions back through dispatchAsync, which drops completions that lose
  * their race against abort or archive.
