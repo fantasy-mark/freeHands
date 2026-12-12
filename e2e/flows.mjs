@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Browser, makeApi } from "./cdp.mjs";
 
-const BASE = (process.env.FH_BASE || new URL("../web/index.html", import.meta.url).href) + "?speed=400";
+const BASE = (process.env.FH_BASE || new URL("../web/index.html", import.meta.url).href) + "?speed=400&mock=true";
 mkdirSync(new URL("./artifacts/", import.meta.url), { recursive: true });
 
 let browser;

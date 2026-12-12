@@ -1,9 +1,10 @@
 "use strict";
 // Boot: parse speed, wire store + mocks + effects, mount the shell.
 const speed = Number(new URLSearchParams(location.search).get("speed") || 1);
+const useMock = new URLSearchParams(location.search).get("mock") === "true";
 const store = FH.createStore(FH.buildSeedState(), {});
 const mocks = {
-  implementer: new FH.MockImplementer({ speed }),
+  implementer: useMock ? new FH.MockImplementer({ speed }) : new FH.HttpImplementer({ speed }),
   checkRunner: new FH.MockCheckRunner({ speed }),
   projectApi: FH.ProjectApi(),
 };

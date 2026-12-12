@@ -9,6 +9,7 @@ import { join, resolve, basename, extname, sep } from "node:path";
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { createAgentBackend } from "./server/agent.mjs";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const WEB = join(HERE, "web");
@@ -156,9 +157,68 @@ const serveStatic = async (res, pathname) => {
   }
 };
 
+const PORT = Number(process.env.PORT || 8000);
+
+// Initialize agent backend
+const agentBackend = createAgentBackend();
+
 const server = createServer(async (req, res) => {
   const { pathname, searchParams } = new URL(req.url, "http://x");
   try {
+    // Agent endpoint: start implementation round with SSE stream
+    if (req.method === "POST" && pathname === "/api/agent/round/start") {
+      let raw = "";
+      for await (const chunk of req) raw += chunk;
+      const spec = JSON.parse(raw || "{}");
+
+      // Validate required fields
+      if (!spec.roundId || !spec.projectId || !spec.branch || !spec.reqTitle) {
+        json(res, 400, { error: "Missing required fields: roundId, projectId, branch, reqTitle" });
+        return;
+      }
+
+      // Get project path from registry
+      const registry = readRegistry();
+      const project = registry.find(p => p.id === spec.projectId);
+      if (!project) {
+        json(res, 404, { error: "Project not found" });
+        return;
+      }
+
+      spec.projectPath = project.root;
+
+      // Set up SSE stream
+      res.writeHead(200, {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache",
+        "Connection": "keep-alive",
+      });
+
+      // Start the agent round
+      const { events, abort } = agentBackend.startRound(spec);
+
+      // Stream events to client
+      (async () => {
+        try {
+          for await (const event of events) {
+            res.write(`data: ${JSON.stringify(event)}\n\n`);
+          }
+          res.end();
+        } catch (err) {
+          const errorEvent = { type: "error", message: err.message };
+          res.write(`data: ${JSON.stringify(errorEvent)}\n\n`);
+          res.end();
+        }
+      })();
+
+      // Handle client disconnect
+      req.on("close", () => {
+        abort();
+      });
+
+      return;
+    }
+
     if (req.method === "GET" && pathname === "/api/projects") {
       json(res, 200, readRegistry());
     } else if (req.method === "POST" && pathname === "/api/projects") {
@@ -210,7 +270,6 @@ const server = createServer(async (req, res) => {
   }
 });
 
-const PORT = Number(process.env.PORT || 8000);
 server.listen(PORT, "127.0.0.1", () => {
   console.log(`freeHands serving on http://127.0.0.1:${PORT}`);
 });

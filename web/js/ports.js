@@ -91,6 +91,112 @@ FH.MockImplementer = function ({ speed, checkpointMs = 4000 }) {
   return { startRound, draftSummary };
 };
 
+/**
+ * HTTP-based implementer that calls the real agent backend.
+ * Replaces MockImplementer for production use.
+ */
+FH.HttpImplementer = function ({ speed = 1 } = {}) {
+  function startRound(spec) {
+    let stopped = false;
+    let abortController = new AbortController();
+    let resolveDone;
+    let rejectDone;
+
+    const done = new Promise((resolve, reject) => {
+      resolveDone = resolve;
+      rejectDone = reject;
+    });
+
+    const send = (text) => {
+      if (stopped) return;
+      // Send intervention message via the store
+      if (FH._activeStore) {
+        FH._pushLine(spec.roundId, { role: "user", text });
+      }
+    };
+
+    const abort = () => {
+      stopped = true;
+      abortController.abort();
+      resolveDone(null);
+    };
+
+    // Call the agent backend endpoint
+    (async () => {
+      try {
+        const response = await fetch("/api/agent/round/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(spec),
+          signal: abortController.signal,
+        });
+
+        if (!response.ok) {
+          throw new Error(`Agent backend error: ${response.status}`);
+        }
+
+        // Read SSE stream
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { done: readDone, value } = await reader.read();
+          if (readDone) break;
+          if (stopped) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
+
+          for (const line of lines) {
+            if (line.startsWith("data: ")) {
+              const eventData = line.slice(6);
+              try {
+                const event = JSON.parse(eventData);
+                if (event.type === "line") {
+                  FH._pushLine(spec.roundId, { role: event.role, text: event.text });
+                } else if (event.type === "done") {
+                  resolveDone(event.summary);
+                  return;
+                } else if (event.type === "error") {
+                  throw new Error(event.message);
+                }
+              } catch (parseErr) {
+                console.error("Failed to parse SSE event:", parseErr);
+              }
+            }
+          }
+        }
+
+        // If we exit the loop without a done event, resolve with null
+        resolveDone(null);
+      } catch (err) {
+        if (err.name === "AbortError") {
+          resolveDone(null);
+        } else {
+          rejectDone(err);
+        }
+      }
+    })();
+
+    return { send, abort, done };
+  }
+
+  async function draftSummary(req) {
+    // TODO: Call backend endpoint for summary generation
+    const parts = [`共 ${req.rounds.length} 轮。`];
+    req.rounds.forEach((round, i) => {
+      const reject = round.acceptance && round.acceptance.verdict === "reject" ? `，因「${round.acceptance.verdictNote}」被打回` : "";
+      parts.push(`第 ${i + 1} 轮在 ${round.branch} 上实施${reject}。`);
+    });
+    parts.push("最终按验收标准确认通过，改动保留在轮次分支，等待人工合并。");
+    return parts.join("");
+  }
+
+  return { startRound, draftSummary };
+};
+
 /** Preset results per project; the caller handles the no-commands case. */
 FH.MockCheckRunner = function ({ speed }) {
   const PRESETS = {

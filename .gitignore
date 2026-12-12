@@ -1,3 +1,4 @@
 e2e/artifacts/
 data/
 tmp/
+node_modules/
