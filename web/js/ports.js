@@ -92,8 +92,8 @@ FH.MockImplementer = function ({ speed, checkpointMs = 4000 }) {
 };
 
 /**
- * HTTP-based implementer that calls the real agent backend.
- * Replaces MockImplementer for production use.
+ * HTTP-based implementer that calls the session-family agent API.
+ * POST /api/agent/new → sessionId, then GET /api/agent/:id/events for SSE.
  */
 FH.HttpImplementer = function ({ speed = 1 } = {}) {
   function startRound(spec) {
@@ -109,9 +109,8 @@ FH.HttpImplementer = function ({ speed = 1 } = {}) {
 
     const send = (text) => {
       if (stopped) return;
-      // Send intervention message via the store
       if (FH._activeStore) {
-        FH._pushLine(spec.roundId, { role: "user", text });
+        FH._pushLine(spec.roundId, { role: "user", text, at: Date.now() });
       }
     };
 
@@ -121,22 +120,37 @@ FH.HttpImplementer = function ({ speed = 1 } = {}) {
       resolveDone(null);
     };
 
-    // Call the agent backend endpoint
     (async () => {
       try {
-        const response = await fetch("/api/agent/round/start", {
+        const cwd = spec.projectPath || ".";
+        const message = spec.resumeNote
+          ? `[续接] 上轮被打回：${spec.resumeNote}\n\n开始实施：《${spec.reqTitle}》`
+          : `开始实施：《${spec.reqTitle}》`;
+
+        // Step 1: Create agent session
+        const createRes = await fetch("/api/agent/new", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(spec),
-          signal: abortController.signal,
+          body: JSON.stringify({ cwd, message, projectId: spec.projectId }),
         });
 
-        if (!response.ok) {
-          throw new Error(`Agent backend error: ${response.status}`);
+        if (!createRes.ok) {
+          throw new Error(`Agent creation failed: ${createRes.status}`);
         }
 
-        // Read SSE stream
-        const reader = response.body.getReader();
+        const { sessionId } = await createRes.json();
+
+        // Step 2: Connect to SSE event stream
+        const sseRes = await fetch(`/api/agent/${sessionId}/events`, {
+          signal: abortController.signal,
+          headers: { Accept: "text/event-stream" },
+        });
+
+        if (!sseRes.ok) {
+          throw new Error(`SSE connection failed: ${sseRes.status}`);
+        }
+
+        const reader = sseRes.body.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
 
@@ -151,25 +165,25 @@ FH.HttpImplementer = function ({ speed = 1 } = {}) {
 
           for (const line of lines) {
             if (line.startsWith("data: ")) {
-              const eventData = line.slice(6);
+              let event;
               try {
-                const event = JSON.parse(eventData);
-                if (event.type === "line") {
-                  FH._pushLine(spec.roundId, { role: event.role, text: event.text });
-                } else if (event.type === "done") {
-                  resolveDone(event.summary);
-                  return;
-                } else if (event.type === "error") {
-                  throw new Error(event.message);
-                }
+                event = JSON.parse(line.slice(6));
               } catch (parseErr) {
                 console.error("Failed to parse SSE event:", parseErr);
+                continue;
+              }
+              if (event.type === "line") {
+                FH._pushLine(spec.roundId, { role: event.role, text: event.text, at: Date.now() });
+              } else if (event.type === "done") {
+                resolveDone(event.summary);
+                return;
+              } else if (event.type === "error") {
+                throw new Error(event.message);
               }
             }
           }
         }
 
-        // If we exit the loop without a done event, resolve with null
         resolveDone(null);
       } catch (err) {
         if (err.name === "AbortError") {
@@ -184,7 +198,6 @@ FH.HttpImplementer = function ({ speed = 1 } = {}) {
   }
 
   async function draftSummary(req) {
-    // TODO: Call backend endpoint for summary generation
     const parts = [`共 ${req.rounds.length} 轮。`];
     req.rounds.forEach((round, i) => {
       const reject = round.acceptance && round.acceptance.verdict === "reject" ? `，因「${round.acceptance.verdictNote}」被打回` : "";

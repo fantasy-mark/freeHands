@@ -5,6 +5,9 @@ var FH = (globalThis.FH ??= {});
 
 let activeStream = null;
 let sinkBound = false;
+// Session-test style: concatenate same-role lines into flowing text blocks.
+let streamBlock = null;
+let streamRole = null;
 // 模版选择是视图辅助而非流程状态，留在模块级（同 activeStream 先例），
 // 按需求 id 记忆；换需求即失效，避免上一条的填写串进下一条。
 let tplState = { reqId: null, id: "", values: {} };
@@ -16,6 +19,8 @@ FH.PANELS = {};
 FH.renderPanel = (state, store) => {
   const req = state.domain.current;
   activeStream = null;
+  streamBlock = null;
+  streamRole = null;
   if (!req || req.stage === null) {
     return FH.h("p", { class: "empty big" }, "当前没有进行中的需求");
   }
@@ -23,8 +28,21 @@ FH.renderPanel = (state, store) => {
   return fn(req, state, store);
 };
 
-const logLine = (e) =>
-  FH.h("div", { class: `log-${e.role}`, "data-time": String(e.at), "data-role": e.role }, `${FH.fmtTime(e.at)} [${e.role === "user" ? "人工" : e.role}] ${e.text}`);
+const appendStreamEntries = (entries) => {
+  if (!activeStream) return;
+  for (const e of entries) {
+    if (streamBlock && streamRole === e.role) {
+      streamBlock.textContent += e.text;
+    } else {
+      streamBlock = document.createElement("div");
+      streamBlock.className = `log-${e.role}`;
+      streamBlock.textContent = e.text;
+      activeStream.append(streamBlock);
+      streamRole = e.role;
+    }
+  }
+  activeStream.scrollTop = activeStream.scrollHeight;
+};
 
 const field = (label, value, testid) =>
   FH.h("div", { class: "field" }, [
@@ -37,21 +55,7 @@ const bindStreamSink = (store) => {
   sinkBound = true;
   store.addStreamSink((roundId, entries) => {
     if (!activeStream || activeStream.dataset.roundId !== roundId) return;
-    for (const e of entries) {
-      // Try to merge with the last line if same timestamp and role
-      const lastChild = activeStream.lastElementChild;
-      if (lastChild && lastChild.dataset.time === String(e.at) && lastChild.dataset.role === e.role) {
-        // Append text to existing line
-        lastChild.textContent += e.text;
-      } else {
-        // Create new line
-        const line = logLine(e);
-        line.dataset.time = String(e.at);
-        line.dataset.role = e.role;
-        activeStream.append(line);
-      }
-    }
-    activeStream.scrollTop = activeStream.scrollHeight;
+    appendStreamEntries(entries);
   });
 };
 
@@ -314,9 +318,9 @@ FH.PANELS.implementation = (req, state, store) => {
   const round = req.rounds[req.rounds.length - 1];
   const running = req.stage === "implementation" && round.status === "running";
   bindStreamSink(store);
-  const pre = FH.h("pre", { class: "stream", "data-testid": "stream", "data-round-id": round.id },
-    round.log.map(logLine));
+  const pre = FH.h("pre", { class: "stream", "data-testid": "stream", "data-round-id": round.id });
   activeStream = pre;
+  appendStreamEntries(round.log);
   const input = FH.h("input", { "data-testid": "intervene-input", placeholder: "向 agent 发送干预消息", disabled: running ? null : "" });
   return FH.h("div", { class: "panel", "data-testid": "panel-implementation" }, [
     FH.h("h2", {}, `#${req.seq} ${req.title}`),

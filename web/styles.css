@@ -353,7 +353,9 @@ body[data-release="bar"] .overlay { z-index: 45; }
   line-height: 1.7;
   margin: 10px 0;
   white-space: pre-wrap;
+  word-break: break-word;
 }
+.log-agent, .log-tool, .log-user { display: block; }
 .log-agent { color: #93c5fd; }
 .log-tool { color: #67e8f9; }
 .log-user { color: #fcd34d; }
