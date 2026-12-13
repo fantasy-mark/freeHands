@@ -97,6 +97,7 @@ export function createAgentBackend() {
           const { session: agentSession } = await createAgentSession({
             cwd: spec.projectPath,
             sessionManager: SessionManager.inMemory(),
+            thinkingLevel: "medium",
           });
           session = agentSession;
 

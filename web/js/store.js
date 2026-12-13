@@ -245,7 +245,9 @@ FH._reduceDomain = (domain, action, now) => {
       if (row.apply) row.apply(req, action, now);
       const round = FH._lastRound(req);
       if (row.effect === "startRound") {
-        effects.push({ type: "startRound", roundId: round.id, projectId: req.projectId, branch: round.branch, resumeNote: round.resumedFrom, reqTitle: req.title });
+        const project = domain.projects.find((p) => p.id === req.projectId);
+        const projectPath = project ? (project.root || project.path) : null;
+        effects.push({ type: "startRound", roundId: round.id, projectId: req.projectId, projectPath, branch: round.branch, resumeNote: round.resumedFrom, reqTitle: req.title });
       } else if (row.effect === "runChecks") {
         effects.push({ type: "runChecks", roundId: round.id, projectId: req.projectId, branch: round.branch });
       } else if (row.effect === "writeSummary") {
