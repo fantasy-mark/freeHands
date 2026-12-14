@@ -33,7 +33,7 @@ async function createManual(api, { projectId, release = true }) {
   if (hasProjectSelect) {
     // If no projects exist, create one
     const projects = await api.evaluate(`[...document.querySelector('[data-testid="req-project"]').options].filter(o => o.value !== '__add__').map(o => o.value)`);
-    if (projects.length === 0 && !projectId) {
+    if (projects.length === 0 && !projectId && BASE.startsWith("http")) {
       const tmpDir = mkdtempSync(join(tmpdir(), "fh-test-"));
       await pickSelect("req-project", "__add__");
       await api.type("proj-add-path", tmpDir);
@@ -52,6 +52,7 @@ async function createManual(api, { projectId, release = true }) {
 }
 
 async function ensureProject(api) {
+  if (!BASE.startsWith("http")) return undefined; // file:// has no backend; flows run projectless
   const projects = await api.evaluate(`fetch('/api/projects').then(r => r.json())`);
   if (projects.length > 0) return projects[0].id;
   // Create a project
@@ -77,42 +78,63 @@ const flows = {};
 
 // 主流程：手动创建（直达，无弹窗）→ 选项目/worktree + 模版填写 → 放行 → 输出流 → 干预 → 检查 → 通过 → 总结 → 归档 → 队列推进
 flows.F2 = async () => {
-  await api.click("create-new");
-  await api.waitText("stage-badge", "需求");
-  await api.waitTrue(() => api.exists("prompt-template"), "template area reachable for manual req");
-  await api.waitTrue(() => api.exists("req-project"), "project select rendered");
-  if (await api.exists("create-panel")) throw new Error("create overlay still rendered");
-  if (await api.exists("create-open")) throw new Error("old create-open button still rendered");
-  if (await api.exists("req-title") || await api.exists("req-body") || await api.exists("req-criteria")) throw new Error("redundant title/body/criteria fields still rendered");
-  const projects = await api.evaluate(`[...document.querySelector('[data-testid="req-project"]').options].map(o => o.textContent)`);
-  // Should have at least the "add" option; may have user-added projects
-  if (!projects.some(p => p.includes("添加本地目录"))) throw new Error(`req-project missing add option: ${JSON.stringify(projects)}`);
-  const worktrees = await api.evaluate(`[...document.querySelector('[data-testid="req-worktree"]').options].map(o => o.value)`);
-  if (JSON.stringify(worktrees) !== JSON.stringify(["", "main", "wt-login"])) throw new Error(`req-worktree options wrong: ${JSON.stringify(worktrees)}`);
-  await pickSelect("req-worktree", "wt-login");
-  await pickTemplate("feature");
-  await api.waitTrue(() => api.exists("tpl-field-BEHAVIOR"), "template fields rendered");
-  if ((await api.evaluate(`document.querySelector('[data-testid="req-worktree"]').value`)) !== "wt-login") throw new Error("worktree selection lost on rerender");
-  await api.click("req-release");
-  await api.waitText("stage-badge", "实施");
-  await api.waitTrue(() => api.visible("panel-implementation"), "implementation panel shown");
-  await api.waitText("round-branch", "onebyone/2/1");
-  await api.waitText("stream", "开始实施");
-  await api.type("intervene-input", "先补测试");
-  await api.click("intervene-send");
-  await api.waitText("stream", "先补测试");
-  await api.waitText("stream", "自检完成");
-  await api.waitTrue(() => api.visible("panel-acceptance"), "auto-followed to acceptance");
-  await api.waitText("check-results", "通过");
-  await createManual(api, { release: false });
-  await api.click("verdict-pass");
-  await api.waitText("summary-body", "共 1 轮");
-  await api.waitText("summary-rounds", "1");
-  await api.click("archive");
-  await api.waitText("stage-badge", "需求");
-  await api.click("req-release");
-  await api.waitText("stage-badge", "实施");
-  await api.waitText("round-branch", "onebyone/3/1");
+  if (!BASE.startsWith("http")) { console.log("F2 skipped on file:// (needs a real git project)"); return; }
+  // No demo seeds: build a real git repo with a linked worktree so the
+  // worktree select has genuine options, added through the UI seam.
+  const parent = mkdtempSync(join(tmpdir(), "fh-f2repo-"));
+  try {
+    const repo = join(parent, "repo");
+    const wt = join(parent, "wt-b");
+    execSync(`git init "${repo}" && git -C "${repo}" config user.email t@t && git -C "${repo}" config user.name t && type nul > "${join(repo, "f.txt")}" && git -C "${repo}" add f.txt && git -C "${repo}" commit -m init && git -C "${repo}" worktree add "${wt}"`, { shell: "cmd.exe" });
+    await api.click("create-new");
+    await api.waitText("stage-badge", "需求");
+    await api.waitTrue(() => api.exists("prompt-template"), "template area reachable for manual req");
+    await api.waitTrue(() => api.exists("req-project"), "project select rendered");
+    if (await api.exists("create-panel")) throw new Error("create overlay still rendered");
+    if (await api.exists("create-open")) throw new Error("old create-open button still rendered");
+    if (await api.exists("req-title") || await api.exists("req-body") || await api.exists("req-criteria")) throw new Error("redundant title/body/criteria fields still rendered");
+    const projects = await api.evaluate(`[...document.querySelector('[data-testid="req-project"]').options].map(o => o.textContent)`);
+    // Should have at least the "add" option; may have user-added projects
+    if (!projects.some(p => p.includes("添加本地目录"))) throw new Error(`req-project missing add option: ${JSON.stringify(projects)}`);
+    await pickSelect("req-project", "__add__");
+    await api.type("proj-add-path", repo);
+    await api.click("proj-add-submit");
+    let added = null;
+    await api.waitTrue(async () => {
+      added = (await api.evaluate(`fetch('/api/projects').then(r => r.json())`)).find((p) => p.root === repo);
+      return Boolean(added);
+    }, "git project added");
+    await api.waitTrue(() => api.evaluate(`document.querySelector('[data-testid="req-project"]').value === ${JSON.stringify(added.id)}`), "project auto-selected");
+    const norm = (p) => p.replace(/\\/g, "/");
+    const wts = await api.evaluate(`[...document.querySelector('[data-testid="req-worktree"]').options].map(o => o.value.replace(/\\\\/g, "/"))`);
+    if (JSON.stringify(wts) !== JSON.stringify(["", norm(repo), norm(wt)])) throw new Error(`req-worktree options wrong: ${JSON.stringify(wts)}`);
+    await pickSelect("req-worktree", norm(wt));
+    await pickTemplate("feature");
+    await api.waitTrue(() => api.exists("tpl-field-BEHAVIOR"), "template fields rendered");
+    if ((await api.evaluate(`document.querySelector('[data-testid="req-worktree"]').value.replace(/\\\\/g, "/")`)) !== norm(wt)) throw new Error("worktree selection lost on rerender");
+    await api.click("req-release");
+    await api.waitText("stage-badge", "实施");
+    await api.waitTrue(() => api.visible("panel-implementation"), "implementation panel shown");
+    await api.waitText("round-branch", "onebyone/2/1");
+    await api.waitText("stream", "开始实施");
+    await api.type("intervene-input", "先补测试");
+    await api.click("intervene-send");
+    await api.waitText("stream", "先补测试");
+    await api.waitText("stream", "自检完成");
+    await api.waitTrue(() => api.visible("panel-acceptance"), "auto-followed to acceptance");
+    await api.waitTrue(() => api.exists("check-unconfigured"), "fresh local project has no checks configured");
+    await createManual(api, { release: false });
+    await api.click("verdict-pass");
+    await api.waitText("summary-body", "共 1 轮");
+    await api.waitText("summary-rounds", "1");
+    await api.click("archive");
+    await api.waitText("stage-badge", "需求");
+    await api.click("req-release");
+    await api.waitText("stage-badge", "实施");
+    await api.waitText("round-branch", "onebyone/3/1");
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
+  }
 };
 
 // 圆点只切换查看，不改当前阶段（stories 1-4）
@@ -140,14 +162,14 @@ flows.F3 = async () => {
   await api.click("req-release");
   await api.waitText("stage-badge", "实施");
   await api.waitText("round-branch", "onebyone/2/1");
-  await api.waitText("check-results", "通过");
+  await api.waitTrue(() => api.exists("verdict-pass"), "acceptance awaiting");
   await api.click("verdict-reject");
   await api.type("reject-reason-input", "缺少边界用例");
   await api.click("verdict-reject");
   await api.waitText("stage-badge", "实施");
   await api.waitText("round-branch", "onebyone/2/2");
   await api.waitText("stream", "[续接] 上轮被打回：缺少边界用例");
-  await api.waitText("check-results", "通过");
+  await api.waitTrue(() => api.exists("verdict-pass"), "acceptance awaiting");
   await api.click("verdict-pass");
   await api.waitText("summary-body", "共 2 轮");
   await api.click("archive");
@@ -164,7 +186,7 @@ flows.F5 = async () => {
   await externalTrigger({ title: "监控告警：接口错误率超阈值", body: "来自 webhook 的告警负载，请排查并修复。", criteria: "错误率回到阈值以下，补充回归用例。", projectId: projId, sourceNote: "webhook:monitoring" });
   await api.waitText("stage-badge", "需求");
   await api.click("req-release");
-  await api.waitText("check-results", "通过");
+  await api.waitTrue(() => api.exists("verdict-pass"), "acceptance awaiting");
   await api.click("verdict-reject");
   await api.waitText("reject-reason-error", "打回必须写原因");
   await api.waitText("stage-badge", "验收");
@@ -178,7 +200,9 @@ flows.F4 = async () => {
   await api.waitText("stage-badge", "空闲");
   await api.click("list-open");
   await api.click("tab-history");
-  await api.click("history-item-1");
+  // List testids are keyed by requirement seq, not by list position.
+  const seq = await api.evaluate(`(FH._activeStore.getState().domain.archived.find((r) => r.outcome === "aborted") || {}).seq`);
+  await api.click("history-item-" + seq);
   await api.waitText("history-detail", "人工中止");
   await api.waitText("history-detail", "已中止");
 };
@@ -197,6 +221,7 @@ flows.F6 = async () => {
 
 // 未配置检查的项目显示"未配置检查"且仍可裁决（story 30）
 flows.F7 = async () => {
+  if (!BASE.startsWith("http")) { console.log("F7 skipped on file:// (backend API required)"); return; }
   await api.click("create-new");
   // Create a plain (non-git) directory as project
   const plainDir = mkdtempSync(join(tmpdir(), "fh-nongit-"));
@@ -226,13 +251,14 @@ flows.F8 = async () => {
   await api.waitText("stage-badge", "实施");
   await createManual(api, { release: false });
   await api.click("list-open");
-  // After creating 2 requirements (one released, one queued), expect queue-item-1 (the queued one)
-  await api.waitText("queue-item-1", "未命名需求");
-  await api.click("queue-edit-1");
+  // List testids are keyed by requirement seq, not by list position.
+  const qseq = await api.evaluate(`FH._activeStore.getState().domain.queue[0]?.seq`);
+  await api.waitText("queue-item-" + qseq, "未命名需求");
+  await api.click("queue-edit-" + qseq);
   await api.type("queue-edit-title", "排队需求B（改）");
-  await api.click("queue-save-1");
-  await api.waitText("queue-item-1", "排队需求B（改）");
-  await api.click("queue-delete-1");
+  await api.click("queue-save-" + qseq);
+  await api.waitText("queue-item-" + qseq, "排队需求B（改）");
+  await api.click("queue-delete-" + qseq);
   await api.waitText("list-panel", "队列中暂无需求");
   await api.click("list-close");
   await api.click("abort");
@@ -241,7 +267,8 @@ flows.F8 = async () => {
 
 // 实施前指导模版：选择 → 预填拼装 → 编辑联动 → 复制 → 切换换栏位
 flows.F9 = async () => {
-  await externalTrigger({ title: "监控告警：接口错误率超阈值", body: "来自 webhook 的告警负载，请排查并修复。", criteria: "错误率回到阈值以下，补充回归用例。", projectId: "proj-web", sourceNote: "webhook:monitoring" });
+  const projId = await ensureProject(api);
+  await externalTrigger({ title: "监控告警：接口错误率超阈值", body: "来自 webhook 的告警负载，请排查并修复。", criteria: "错误率回到阈值以下，补充回归用例。", projectId: projId, sourceNote: "webhook:monitoring" });
   await api.waitText("stage-badge", "需求");
   await api.waitTrue(() => api.exists("prompt-template"), "template select shown");
   const tplNames = await api.evaluate(`[...document.querySelector('[data-testid="prompt-template"]').options].filter(o => o.value).map(o => o.textContent)`);

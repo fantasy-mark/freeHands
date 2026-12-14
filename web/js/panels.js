@@ -140,13 +140,14 @@ FH.PANELS.requirements = (req, state, store) => {
     ...state.domain.projects.map((p) =>
       FH.h("button", {
         class: "btn btn-small danger",
+        title: "删除此项目",
         "data-testid": `proj-delete-${p.id}`,
         onclick: () => {
           if (confirm(`确定要删除项目 "${p.name}" 吗？`)) {
             store.dispatch({ type: "flow/deleteProject", projectId: p.id });
           }
         }
-      }, `❌ ${p.name}`)
+      }, `✕ ${p.name}`)
     )
   ]) : null;
   const chosen = state.domain.projects.find((p) => p.id === req.projectId);

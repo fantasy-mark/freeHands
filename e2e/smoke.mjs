@@ -9,7 +9,15 @@ load("../web/js/ports.js");
 const FH = globalThis.FH;
 
 const store = FH.createStore(FH.buildSeedState(), { now: () => Date.now() });
-const mocks = { implementer: new FH.MockImplementer({ speed: 500, checkpointMs: 100 }), checkRunner: new FH.MockCheckRunner({ speed: 500 }) };
+// The domain has no demo seeds anymore; the smoke owns its project fixture,
+// added through the same flow/addProject seam the UI drives.
+const MOCK_PROJECT = { id: "proj-mock", name: "模拟项目", root: "C:/tmp/mock-repo", git: true, checks: ["npm run lint", "npm test"], worktrees: [] };
+const FAILING_PROJECT = { id: "proj-flaky", name: "易碎项目", root: "C:/tmp/flaky-repo", git: true, checks: ["npm test"], worktrees: [] };
+const mocks = {
+  implementer: new FH.MockImplementer({ speed: 500, checkpointMs: 100 }),
+  checkRunner: new FH.MockCheckRunner({ speed: 500 }),
+  projectApi: { create: async (root) => (root === FAILING_PROJECT.root ? { ...FAILING_PROJECT } : { ...MOCK_PROJECT }) },
+};
 FH.createEffectRunner(store, mocks);
 
 const D = () => store.getState().domain;
@@ -36,7 +44,11 @@ const passAndArchive = async () => {
 };
 
 // --- Unit 1: create parks at 需求 for both sources; release opens the round ---
-store.dispatch({ type: "flow/create", payload: { title: "手动需求甲", body: "b", criteria: "c", projectId: "proj-web" } });
+// Own project fixture: no demo seeds in the domain anymore.
+store.dispatch({ type: "flow/addProject", root: MOCK_PROJECT.root });
+for (let i = 0; i < 100 && D().projects.length === 0; i++) await wait(25);
+assert.equal(D().projects.length, 1, "mock project added via flow/addProject");
+const projId = D().projects[0].id;store.dispatch({ type: "flow/create", payload: { title: "手动需求甲", body: "b", criteria: "c", projectId: projId } });
 assert.equal(cur() !== null && cur().source, "manual", "manual requirement became current");
 assert.equal(stageOf(cur()), "requirements", "manual parks at 需求 like external");
 assert.equal(D().queue.length, 0, "queue drained by pump");
@@ -51,7 +63,7 @@ assert.ok(req.rounds[0].changes && req.rounds[0].changes.additions === 38, "chan
 
 // --- Unit 3: checks auto-ran on entering acceptance (story 29) ---
 await waitAcceptanceAwaiting();
-assert.ok(req.rounds[0].acceptance.results.every((r) => r.exitCode === 0), "proj-web checks passed");
+assert.ok(req.rounds[0].acceptance.results.every((r) => r.exitCode === 0), "mock project checks passed");
 
 // --- Unit 4: reject without reason is blocked by the machine (story 33) ---
 assert.throws(() => store.dispatch({ type: "flow/verdictReject", reason: "  " }), "empty reason rejected by guard");
@@ -73,7 +85,7 @@ assert.equal(D().archived.length, 2, "seed + this requirement archived");
 // --- Unit 7: external trigger waits at 需求 until edited and released (6-7) ---
 store.dispatch({
   type: "flow/simulateExternal",
-  payload: { title: "监控告警：接口错误率超阈值", body: "来自 webhook 的告警负载，请排查并修复。", criteria: "错误率回到阈值以下，补充回归用例。", projectId: "proj-web", sourceNote: "webhook:monitoring" },
+  payload: { title: "监控告警：接口错误率超阈值", body: "来自 webhook 的告警负载，请排查并修复。", criteria: "错误率回到阈值以下，补充回归用例。", projectId: projId, sourceNote: "webhook:monitoring" },
 });
 assert.equal(stageOf(cur()), "requirements", "external waits for release");
 store.dispatch({ type: "flow/editReq", id: cur().id, patch: { title: "外部需求乙（改）", body: "b2", criteria: "c2" } });
@@ -93,7 +105,7 @@ assert.equal(store.getState().ui.selectedStage, "summary", "view switched");
 assert.equal(stageOf(cur()), stageBefore, "stage untouched by viewing");
 
 // --- Unit 10: abort mid-implementation archives and advances the queue (38-39) ---
-store.dispatch({ type: "flow/create", payload: { title: "手动需求丙", body: "b", criteria: "c", projectId: "proj-web" } });
+store.dispatch({ type: "flow/create", payload: { title: "手动需求丙", body: "b", criteria: "c", projectId: projId } });
 await wait(50);
 store.dispatch({ type: "flow/abort" });
 assert.equal(D().archived[D().archived.length - 1].outcome, "aborted", "aborted archived");
@@ -117,7 +129,10 @@ assert.equal(stageOf(cur()), "summary", "pass with no checks allowed");
 // --- Unit 13: failing checks do not block pass (34) ---
 for (let i = 0; i < 200 && (cur() === null || cur().summary === null); i++) await wait(25);
 store.dispatch({ type: "flow/archive" });
-store.dispatch({ type: "flow/create", payload: { title: "手动需求戊", body: "b", criteria: "c", projectId: "proj-fragile" } });
+store.dispatch({ type: "flow/addProject", root: FAILING_PROJECT.root });
+for (let i = 0; i < 100 && !D().projects.some((p) => p.id === "proj-flaky"); i++) await wait(25);
+const projFlakyId = D().projects.find((p) => p.id === "proj-flaky").id;
+store.dispatch({ type: "flow/create", payload: { title: "手动需求戊", body: "b", criteria: "c", projectId: projFlakyId } });
 store.dispatch({ type: "flow/release" });
 await waitAcceptanceAwaiting();
 assert.equal(cur().rounds[0].acceptance.results[0].exitCode, 1, "failing checks recorded");

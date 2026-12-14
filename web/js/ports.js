@@ -213,11 +213,11 @@ FH.HttpImplementer = function ({ speed = 1 } = {}) {
 /** Preset results per project; the caller handles the no-commands case. */
 FH.MockCheckRunner = function ({ speed }) {
   const PRESETS = {
-    "proj-web": [
+    "proj-mock": [
       { command: "npm run lint", exitCode: 0, tail: "✓ lint 通过，无告警" },
       { command: "npm test", exitCode: 0, tail: "42 tests passed" },
     ],
-    "proj-fragile": [
+    "proj-flaky": [
       { command: "npm test", exitCode: 1, tail: "2 tests failed: auth.spec.js" },
     ],
   };

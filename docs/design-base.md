@@ -165,7 +165,7 @@ All page files are classic scripts attaching to `FH`, loaded by `index.html` in 
 | 5 | `js/store.js` | `createStore`: state, `dispatch` (user, throws on illegal), `dispatchAsync` (completions, drops stale), `appendStreamLines`, `addStreamSink`/`removeStreamSink`, `subscribe`. Contains `reduceDomain` (machine interpreter + content actions) and `reduceUi`. |
 | 6 | `js/ports.js` | `ImplementerPort`, `CheckRunnerPort` interfaces. JSDoc + `not implemented` bodies only. No mock logic. |
 | 7 | `js/mocks.js` | `MockImplementer` (scripted step engine, speed divisor, intervention checkpoint, change summary), `MockCheckRunner` (preset per project). The only file a real backend replaces. |
-| 8 | `js/seed.js` | Three seed projects and one pre-archived two-round requirement so history (F6) is demonstrable without driving a reject first. |
+| 8 | (in `js/store.js`) | One pre-archived two-round seed requirement (projectId null) so history (F6) is demonstrable without driving a reject first. No demo projects: the domain starts with an empty project registry and real projects hydrate from the server. |
 | 9 | `js/effects.js` | `createEffectRunner`. Translates effect descriptors into port calls, wires port callbacks back into the store. Owns the live handle registry for abort. |
 | 10 | `js/views/shell.js` | Layout, horizontal stepper band (brand lockup with the stage badge as its second line, 4 numbered steps with markers), left-edge floating handle holding 需求列表 and 新建需求, delegates to the active panel. |
 | 11 | `js/views/panel-requirements.js` | 需求 stage: meta toolbar (source, project select, worktree select when the project has worktrees), template area as the content, 放行 (every source parks here). |
@@ -388,7 +388,7 @@ class CheckRunnerPort {
 }
 ```
 
-MockCheckRunner returns presets per project id: pass path (exitCode 0) and fail path (exitCode 1). Seed ships three projects so both check paths and the story-34 "pass despite failing check" path are demonstrable: `示例 Web` (checks pass), `无检查项目` (no commands → 未配置检查), `易碎库` (checks fail).
+MockCheckRunner returns presets per project id: `proj-mock` (checks pass) and `proj-flaky` (checks fail, exercising the story-34 "pass despite failing check" path). Both ids are fixtures the smoke itself adds through `flow/addProject` with a mock `ProjectApi`; the domain ships no demo projects, and real local-directory projects carry no checks, so their acceptance reaches the unconfigured path (`check-unconfigured`, verdict still possible).
 
 ### Derived selectors
 
@@ -460,15 +460,19 @@ The harness asserts only through this list, never through internals.
 | Flow | Steps (harness view) | Stories |
 |---|---|---|
 | F1 | click each dot; assert the matching `panel-*` appears, `stage-badge` and markers unchanged | 1-4 |
-| F2 | `create-new` (manual, flow idle, no dialog) → parks at 需求 (`stage-badge`, template area reachable, no create overlay, `req-project` is a select) → `req-release` → `stream` lines appear → send intervention, assert 人工 line in stream → `change-summary` appears → auto `check-results` on entering 验收 → `verdict-pass` → `summary-body` + derived fields → `archive` → second manual req (queued first) parks at 需求 → `req-release` → 实施 | 8 revised, 23-26, 29, 32, 40-43 |
+| F2 | (http face only) harness builds a real temp git repo with a linked worktree → `create-new` → census assertions (no create overlay, no legacy title/body/criteria fields) → add the repo through ➕ → poll registry → auto-select asserted → `req-worktree` options are the full normalized paths → pick worktree → template switch must not lose it → `req-release` → stream → intervention → 验收 shows `check-unconfigured` (fresh project has no checks) → `verdict-pass` → summary → archive → queued req promotes and releases on `onebyone/3/1` | 8 revised, 23-26, 29, 30, 32, 40-43 |
 | F3 | `FH.externalTrigger(payload)` → waits at 需求 → edit → `req-release` → round 1 → `verdict-reject` without reason blocked (`reject-reason-error`) → with reason → `round-branch` = `onebyone/<seq>/2`, resume line contains reason → pass → summary → archive → history shows both rounds | 6, 7, 21-22, 33, 35-36 |
 | F4 | during 实施 `stream`, click `abort` → archived 已中止 → queue advances → `history-item` present | 38-39, 42 |
 | F5 | `verdict-reject` with empty reason shows `reject-reason-error`, no state change | 33 |
 | F6 | open `history-item-1` (seeded 2-round record) → read-only detail shows round logs, acceptance opinions, check results, summary | 11 |
-| F7 | create requirement assigned to 无检查项目 (no worktrees) → worktree select hidden → enter 验收 → `check-unconfigured` visible, verdict still possible | 30, 32 |
+| F7 | (http face) add a plain non-git directory through ➕ → `req-worktree` hidden → release → 验收 shows `check-unconfigured`, `verdict-pass` still allowed, summary marks 未配置检查 | 30, 32 |
 | F8 | create second req while flow busy → `queue-edit-<seq>` rename → assert → `queue-delete-<seq>` → gone | 10 |
 | F9 | externalTrigger web告警 → 需求 → template census (exactly the six scenario names 理解项目模块/功能实现/重构/bug修复/文档撰写/UI 调整, old skill-named entries gone) → pick 功能实现 → field placeholder attribute present, hint absent from preview → type into field updates preview → copy to clipboard (compare with CRLF normalized: Windows Chromium converts LF at the clipboard write layer) → pick 文档撰写 → fields swap, preview shows the docs body → pick UI 调整 → fields swap, placeholder present, hint absent from preview | 8 |
-| F10 | harness builds a real temp git repo (init + commit + linked worktree) → pick ➕ 添加本地目录… → type repo path → 添加 → poll `/api/projects` until persisted (never race the POST) → assert git detected, worktrees = repo/wt-x basenames, project auto-selected, worktree select lists them → add a plain temp dir → assert git:false, worktree select hidden, 非 git badge visible | 18, 30, 32 |
+| F10 | harness builds a real temp git repo (init + commit + linked worktree) → pick ➕ 添加本地目录… → type repo path → 添加 → poll `/api/projects` until persisted (never race the POST) → assert git detected, worktrees are full forward-slash paths, project auto-selected, worktree select lists them → add a plain temp dir → assert git:false, worktree select hidden, 非 git badge visible | 18, 30, 32 |
+| F11 | (http face) ➕ → 浏览 opens the directory browser → navigate into a child dir → select → `proj-add-path` carries the chosen path → submit adds the project | 18 |
+| F12 | (http face) ➕ → 浏览 → select current directory without descending → `proj-add-path` filled with the current dir → submit adds it | 18 |
+| F13 | (http face) add a plain temp-dir project → click its `proj-delete-<id>` button → confirm dialog auto-accepted by the harness → registry no longer lists it | 18 |
+| F14 | (http face) directory browser: selecting the current directory directly fills `proj-add-path` with it | 18 |
 
 Harness determinism: all flows run against `?speed=200`; waits are `waitFor(testid, text?)` polling with a timeout backstop, never fixed sleeps (test-behavior-not-implementation posture: assertions read literal DOM text the user would see).
 

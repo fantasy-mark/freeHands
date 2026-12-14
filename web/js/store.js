@@ -214,7 +214,10 @@ FH._reduceDomain = (domain, action, now) => {
     }
   } else if (action.type === "flow/projectsHydrated") {
     for (const p of action.projects) {
-      if (!domain.projects.some((s) => s.id === p.id)) domain.projects.push(p);
+      if (domain.projects.some((s) => s.id === p.id)) continue;
+      // The server registry carries only what it persists; normalize the
+      // optional fields so downstream readers never see undefined.
+      domain.projects.push({ ...p, root: p.root ?? null, git: p.git ?? false, checks: p.checks ?? [], worktrees: p.worktrees ?? [] });
     }
   } else if (action.type === "flow/editReq" || action.type === "flow/deleteReq") {
     const inQueue = domain.queue.find((r) => r.id === action.id);
@@ -311,7 +314,7 @@ FH._buildSeedArchived = (now) => {
     criteria: "功能正常工作并通过测试",
     source: "manual",
     sourceNote: "种子数据",
-    projectId: "proj-web",
+    projectId: null,
     worktree: null,
     stage: null,
     outcome: "completed",
@@ -381,11 +384,7 @@ FH.buildSeedState = (now = Date.now) => {
       queue: [],
       current: null,
       archived: FH._buildSeedArchived(now),
-      projects: [
-        { id: "proj-web", name: "示例 Web", root: "C:/project/freeHands", git: true, checks: ["npm run lint", "npm test"], worktrees: ["main", "wt-login"] },
-        { id: "proj-none", name: "无检查项目", root: "C:/project/freeHands", git: true, checks: [], worktrees: [] },
-        { id: "proj-fragile", name: "易碎库", root: "C:/project/freeHands", git: true, checks: ["npm test"], worktrees: [] },
-      ],
+      projects: [],
       nextSeq: 2,
     },
     ui: { selectedStage: "requirements", listOpen: false, listTab: "queue", openHistoryId: null, editingQueueId: null, addProjectOpen: false, addProjectMessage: null, directoryBrowser: { open: false, currentPath: "", parentPath: null, entries: [], loading: false, error: null, selectedPath: null } },

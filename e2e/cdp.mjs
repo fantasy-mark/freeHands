@@ -70,6 +70,10 @@ export class Browser {
         this.consoleErrors.push(msg.params.exceptionDetails.exception?.description || "exception");
       } else if (msg.method === "Runtime.consoleAPICalled" && msg.params.type === "error") {
         this.consoleErrors.push(msg.params.args.map(String).join(" "));
+      } else if (msg.method === "Page.javascriptDialogOpening") {
+        // A native confirm() suspends the page's JS engine and deadlocks the
+        // harness; accept so delete flows proceed.
+        this.send("Page.handleJavaScriptDialog", { accept: true }).catch(() => {});
       }
     };
     await this.send("Runtime.enable");
